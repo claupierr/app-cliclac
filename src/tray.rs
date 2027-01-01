@@ -11,6 +11,7 @@ pub const RECAPTURE: usize = 2;
 pub const SAVE: usize = 3;
 pub const SETTINGS: usize = 4;
 pub const QUIT: usize = 5;
+pub const POINTER: usize = 6;
 
 pub fn icon() -> HICON {
     unsafe {
@@ -78,6 +79,12 @@ pub fn menu(hwnd: HWND, c: &Config, can_save: bool) -> usize {
             if can_save { 0 } else { MF_GRAYED },
         );
         AppendMenuW(m, MF_SEPARATOR, 0, null());
+        add(
+            POINTER,
+            "Include mouse &pointer",
+            String::new(),
+            if c.show_pointer { MF_CHECKED } else { 0 },
+        );
         add(SETTINGS, "Se&ttings…", String::new(), 0);
         add(QUIT, "E&xit", String::new(), 0);
         let mut p = POINT { x: 0, y: 0 };

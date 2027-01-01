@@ -20,7 +20,6 @@ const L_COLORS: i32 = 111;
 const NOTE: i32 = 112;
 const PREVIEW: i32 = 113;
 const STARTUP: i32 = 114;
-const POINTER: i32 = 115;
 
 struct Dialog {
     /// Main window, which owns the hotkeys.
@@ -154,12 +153,7 @@ unsafe fn read(h: HWND, c: &mut Config) {
         }
     }
     c.png_8_bit = SendDlgItemMessageW(h, COLORS, CB_GETCURSEL, 0, 0) == 0;
-    c.show_pointer = IsDlgButtonChecked(h, POINTER) == BST_CHECKED;
     c.name_pattern = text(h, NAME).trim().to_string();
-}
-
-unsafe fn check(h: HWND, id: i32, on: bool) {
-    CheckDlgButton(h, id, if on { BST_CHECKED } else { BST_UNCHECKED });
 }
 
 unsafe fn show_format(h: HWND, c: &Config) {
@@ -320,8 +314,15 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> isi
         SendDlgItemMessageW(h, QUALITY, EM_LIMITTEXT, 3, 0);
         set_text(h, FOLDER, &c.folder().display().to_string());
         set_text(h, NAME, &c.name_pattern);
-        check(h, POINTER, c.show_pointer);
-        check(h, STARTUP, startup::is_enabled());
+        CheckDlgButton(
+            h,
+            STARTUP,
+            if startup::is_enabled() {
+                BST_CHECKED
+            } else {
+                BST_UNCHECKED
+            },
+        );
         show_format(h, &c);
         preview(h, &c);
         (*d).ready = true;

@@ -20,7 +20,7 @@ Windows 10 or 11, 64-bit. Download the [latest release](https://github.com/claup
 | Capture region | F8 (Esc or right-click to cancel) |
 | Recapture last region | Shift+F8 |
 | Settings | double-click the icon |
-| Save last capture, Settings, Exit | right-click the icon |
+| Save last capture, Include mouse pointer, Settings, Exit | right-click the icon |
 
 Another screenshot tool, such as Greenshot, may already use F8: close it or pick another key.
 
@@ -38,7 +38,7 @@ From 90% up, JPG keeps full color detail: colored text is sharper, but files are
 
 ## Mouse pointer
 
-Check **Include mouse pointer** in the settings to show it in captures. It appears where it was when you pressed the hotkey, so place it before pressing F8.
+Right-click the icon and check **Include mouse pointer** to show it in captures. It appears where it was when you pressed the hotkey, so place it before pressing F8.
 
 ## File names
 

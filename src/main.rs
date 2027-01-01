@@ -160,6 +160,11 @@ fn run(hwnd: HWND, command: usize) {
         tray::CAPTURE => take(hwnd, false),
         tray::RECAPTURE => take(hwnd, true),
         tray::SAVE => save(hwnd),
+        tray::POINTER => {
+            app(|a| a.cfg.show_pointer = !a.cfg.show_pointer);
+            store(hwnd);
+            Ok(())
+        }
         tray::SETTINGS => {
             open_settings(hwnd);
             Ok(())
