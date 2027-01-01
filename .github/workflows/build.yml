@@ -1,0 +1,61 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Outils
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --component rustfmt,clippy
+          rustup default stable-x86_64-pc-windows-gnu
+          winget install -e --id BrechtSanders.WinLibs.POSIX.MSVCRT --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity
+      - name: Contrôles
+        run: |
+          source env.sh
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+      - name: Compilation
+        run: |
+          source env.sh
+          cargo build --release --locked
+          mkdir -p dist
+          cp target/release/cliclac.exe README.md README.en.md LICENSE THIRD-PARTY-LICENSES.txt dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cliclac
+          path: dist
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cliclac
+          path: cliclac
+      - name: Brouillon de version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          zip -r "cliclac-$TAG.zip" cliclac
+          sha256sum "cliclac-$TAG.zip" > "cliclac-$TAG.zip.sha256"
+          gh release create "$TAG" "cliclac-$TAG.zip" "cliclac-$TAG.zip.sha256" --repo "$GITHUB_REPOSITORY" --draft --generate-notes

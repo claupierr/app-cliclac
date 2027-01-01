@@ -1,0 +1,62 @@
+#include <windows.h>
+#include <commctrl.h>
+
+1 ICON "cliclac.ico"
+1 RT_MANIFEST "cliclac.manifest"
+
+// Les identifiants de contrôles sont repris dans src/settings.rs.
+100 DIALOGEX 0, 0, 290, 236
+STYLE DS_SETFONT | DS_FIXEDSYS | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "Paramètres de Cliclac"
+FONT 9, "Segoe UI"
+BEGIN
+  GROUPBOX "Raccourcis", -1, 7, 5, 276, 48
+  LTEXT "Capturer une &zone", -1, 15, 19, 110, 9
+  CONTROL "", 101, HOTKEY_CLASSW, WS_BORDER | WS_TABSTOP, 130, 17, 145, 13
+  LTEXT "&Re-capturer la dernière zone", -1, 15, 36, 112, 9
+  CONTROL "", 102, HOTKEY_CLASSW, WS_BORDER | WS_TABSTOP, 130, 34, 145, 13
+
+  GROUPBOX "Image dans le presse-papiers", -1, 7, 57, 276, 56
+  LTEXT "&Format", -1, 15, 72, 40, 9
+  COMBOBOX 103, 58, 70, 62, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+  LTEXT "&Qualité (%)", 110, 130, 72, 48, 9
+  EDITTEXT 104, 180, 70, 38, 13, ES_NUMBER | ES_RIGHT | WS_TABSTOP
+  CONTROL "", 105, UPDOWN_CLASSW, UDS_AUTOBUDDY | UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 0, 0, 0, 0
+  LTEXT "&Couleurs", 111, 130, 72, 40, 9
+  COMBOBOX 106, 180, 70, 95, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+  LTEXT "", 112, 15, 89, 260, 20
+
+  GROUPBOX "Enregistrement sur le disque", -1, 7, 117, 276, 66
+  LTEXT "&Dossier", -1, 15, 132, 40, 9
+  EDITTEXT 107, 58, 130, 156, 13, ES_AUTOHSCROLL | WS_TABSTOP
+  PUSHBUTTON "&Parcourir…", 108, 219, 129, 56, 15
+  LTEXT "&Nom", -1, 15, 150, 40, 9
+  EDITTEXT 109, 58, 148, 217, 13, ES_AUTOHSCROLL | WS_TABSTOP
+  LTEXT "", 113, 58, 166, 217, 10, SS_NOPREFIX | SS_ENDELLIPSIS
+
+  AUTOCHECKBOX "&Lancer au démarrage de Windows", 114, 9, 191, 200, 11, WS_TABSTOP
+  DEFPUSHBUTTON "OK", IDOK, 173, 214, 52, 15
+  PUSHBUTTON "Annuler", IDCANCEL, 231, 214, 52, 15
+END
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040C04B0"
+    BEGIN
+      VALUE "FileDescription", "Cliclac"
+      VALUE "ProductName", "Cliclac"
+      VALUE "FileVersion", "1.0.0"
+      VALUE "ProductVersion", "1.0.0"
+      VALUE "OriginalFilename", "cliclac.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x040C, 1200
+  END
+END

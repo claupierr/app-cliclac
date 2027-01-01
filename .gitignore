@@ -1,0 +1,5 @@
+/target
+/dist
+cliclac.toml
+cliclac.toml.bak
+*.code-workspace
