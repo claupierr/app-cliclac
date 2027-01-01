@@ -20,6 +20,7 @@ const L_COLORS: i32 = 111;
 const NOTE: i32 = 112;
 const PREVIEW: i32 = 113;
 const STARTUP: i32 = 114;
+const POINTER: i32 = 115;
 
 struct Dialog {
     /// Main window, which owns the hotkeys.
@@ -143,14 +144,22 @@ unsafe fn kind(h: HWND) -> Kind {
 
 /// Copies the image and name fields into `c`.
 unsafe fn read(h: HWND, c: &mut Config) {
-    let q = text(h, QUALITY).parse::<u32>().unwrap_or(80).clamp(1, 100) as u8;
-    match c.format {
-        Kind::Jpg => c.jpg_quality = q,
-        Kind::Webp => c.webp_quality = q,
-        Kind::Png => {}
+    // An empty field keeps the previous quality.
+    if let Ok(q) = text(h, QUALITY).parse::<u32>() {
+        let q = q.clamp(1, 100) as u8;
+        match c.format {
+            Kind::Jpg => c.jpg_quality = q,
+            Kind::Webp => c.webp_quality = q,
+            Kind::Png => {}
+        }
     }
     c.png_8_bit = SendDlgItemMessageW(h, COLORS, CB_GETCURSEL, 0, 0) == 0;
+    c.show_pointer = IsDlgButtonChecked(h, POINTER) == BST_CHECKED;
     c.name_pattern = text(h, NAME).trim().to_string();
+}
+
+unsafe fn check(h: HWND, id: i32, on: bool) {
+    CheckDlgButton(h, id, if on { BST_CHECKED } else { BST_UNCHECKED });
 }
 
 unsafe fn show_format(h: HWND, c: &Config) {
@@ -311,15 +320,8 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> isi
         SendDlgItemMessageW(h, QUALITY, EM_LIMITTEXT, 3, 0);
         set_text(h, FOLDER, &c.folder().display().to_string());
         set_text(h, NAME, &c.name_pattern);
-        CheckDlgButton(
-            h,
-            STARTUP,
-            if startup::is_enabled() {
-                BST_CHECKED
-            } else {
-                BST_UNCHECKED
-            },
-        );
+        check(h, POINTER, c.show_pointer);
+        check(h, STARTUP, startup::is_enabled());
         show_format(h, &c);
         preview(h, &c);
         (*d).ready = true;

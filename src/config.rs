@@ -187,6 +187,7 @@ pub struct Config {
     pub jpg_quality: u8,
     pub webp_quality: u8,
     pub png_8_bit: bool,
+    pub show_pointer: bool,
     /// Empty: the user's Downloads folder.
     pub folder: String,
     pub name_pattern: String,
@@ -200,9 +201,10 @@ impl Default for Config {
             capture_hotkey: Hotkey::new(VK_F8, false),
             recapture_hotkey: Hotkey::new(VK_F8, true),
             format: Kind::Jpg,
-            jpg_quality: 80,
+            jpg_quality: 90,
             webp_quality: 80,
             png_8_bit: true,
+            show_pointer: false,
             folder: String::new(),
             name_pattern: naming::DEFAULT.into(),
             last_region: None,
@@ -394,6 +396,7 @@ mod tests {
                 h: 4,
             }),
             format: Kind::Webp,
+            show_pointer: true,
             ..Config::default()
         };
         c.store(&p).unwrap();
@@ -417,9 +420,23 @@ mod tests {
         assert!(!Config::load(&p).writable);
         drop(lock);
         std::fs::write(&p, "jpg_quality = 60").unwrap();
-        assert_eq!(Config::load(&p).cfg.jpg_quality, 60);
+        // Settings missing from an older file get their default value.
+        assert_eq!(
+            Config::load(&p).cfg,
+            Config {
+                jpg_quality: 60,
+                ..Config::default()
+            }
+        );
         std::fs::remove_dir_all(&d).unwrap();
         assert!(Config::default().store(&p).is_err());
+    }
+
+    #[test]
+    fn defaults() {
+        let c = Config::default();
+        assert_eq!(c.output(), Format::Jpg { quality: 90 });
+        assert!(!c.show_pointer);
     }
 
     #[test]

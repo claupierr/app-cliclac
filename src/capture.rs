@@ -82,7 +82,34 @@ pub fn virtual_screen() -> Region {
     }
 }
 
-pub fn grab(r: Region) -> Result<Image, String> {
+/// Draws a cursor so that its hot spot is at (`x`, `y`).
+unsafe fn draw_cursor(dc: HDC, cursor: HCURSOR, x: i32, y: i32) {
+    let mut i: ICONINFO = std::mem::zeroed();
+    if GetIconInfo(cursor, &mut i) == 0 {
+        return;
+    }
+    // GetIconInfo returns copies that the caller must free.
+    for b in [i.hbmMask, i.hbmColor] {
+        if !b.is_null() {
+            DeleteObject(b as _);
+        }
+    }
+    let (x, y) = (x - i.xHotspot as i32, y - i.yHotspot as i32);
+    DrawIconEx(dc, x, y, cursor, 0, 0, 0, null_mut(), DI_NORMAL);
+}
+
+/// Draws the mouse pointer, if it is visible, on a copy of region `r`.
+unsafe fn draw_pointer(dc: HDC, r: Region) {
+    let mut c: CURSORINFO = std::mem::zeroed();
+    c.cbSize = std::mem::size_of::<CURSORINFO>() as u32;
+    if GetCursorInfo(&mut c) != 0 && c.flags == CURSOR_SHOWING {
+        draw_cursor(dc, c.hCursor, c.ptScreenPos.x - r.x, c.ptScreenPos.y - r.y);
+    }
+}
+
+/// Reads a region of the screen. Windows leaves the mouse pointer out of it:
+/// `pointer` adds it.
+pub fn grab(r: Region, pointer: bool) -> Result<Image, String> {
     let r = r.intersect(virtual_screen()).ok_or("The region is off-screen.")?;
     unsafe {
         let screen = GetDC(null_mut());
@@ -95,6 +122,9 @@ pub fn grab(r: Region) -> Result<Image, String> {
         if !dc.is_null() && !bmp.is_null() {
             let old = SelectObject(dc, bmp as _);
             let copied = BitBlt(dc, 0, 0, r.w, r.h, screen, r.x, r.y, SRCCOPY | CAPTUREBLT);
+            if pointer {
+                draw_pointer(dc, r);
+            }
             SelectObject(dc, old);
             let mut bi: BITMAPINFO = std::mem::zeroed();
             bi.bmiHeader = header(r.w, -r.h);
@@ -132,5 +162,43 @@ pub fn header(w: i32, h: i32) -> BITMAPINFOHEADER {
         biYPelsPerMeter: 3780,
         biClrUsed: 0,
         biClrImportant: 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_is_drawn_at_its_hot_spot() {
+        const SIZE: i32 = 200;
+        const AT: (i32, i32) = (50, 60);
+        unsafe {
+            let dc = CreateCompatibleDC(null_mut());
+            let mut bi: BITMAPINFO = std::mem::zeroed();
+            bi.bmiHeader = header(SIZE, -SIZE);
+            let mut bits = null_mut();
+            let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+            assert!(!bmp.is_null());
+            let old = SelectObject(dc, bmp as _);
+            let px = std::slice::from_raw_parts_mut(bits as *mut u8, (SIZE * SIZE * 4) as usize);
+            px.fill(255);
+            draw_cursor(dc, LoadCursorW(null_mut(), IDC_ARROW), AT.0, AT.1);
+            GdiFlush();
+            let drawn: Vec<(i32, i32)> = px
+                .chunks_exact(4)
+                .enumerate()
+                .filter(|(_, p)| p[..3] != [255; 3])
+                .map(|(i, _)| (i as i32 % SIZE, i as i32 / SIZE))
+                .collect();
+            SelectObject(dc, old);
+            DeleteObject(bmp as _);
+            DeleteDC(dc);
+            // The tip of the arrow is its hot spot: everything else is below and to the right.
+            let left = drawn.iter().map(|p| p.0).min().expect("the cursor is drawn");
+            let top = drawn.iter().map(|p| p.1).min().unwrap();
+            assert!((0..4).contains(&(left - AT.0)), "left edge: {left}");
+            assert!((0..4).contains(&(top - AT.1)), "top edge: {top}");
+        }
     }
 }

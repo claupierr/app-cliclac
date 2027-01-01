@@ -70,10 +70,10 @@ fn store(hwnd: HWND) {
 fn take(hwnd: HWND, again: bool) -> Result<(), String> {
     let (cfg, last_region) = app(|a| (a.cfg.clone(), a.cfg.last_region));
     let (img, region) = match last_region.filter(|_| again) {
-        Some(r) => (capture::grab(r)?, r),
+        Some(r) => (capture::grab(r, cfg.show_pointer)?, r),
         None => {
             let screen = capture::virtual_screen();
-            let frozen = capture::grab(screen)?;
+            let frozen = capture::grab(screen, cfg.show_pointer)?;
             let Some(r) = overlay::select(&frozen, screen)? else {
                 return Ok(());
             };
@@ -182,6 +182,16 @@ fn exclusive(f: impl FnOnce()) {
     }
 }
 
+/// Brings the settings window to the front if it is open.
+fn raise_settings() {
+    unsafe {
+        let d = FindWindowW(null(), wide("Cliclac Settings").as_ptr());
+        if !d.is_null() {
+            SetForegroundWindow(d);
+        }
+    }
+}
+
 fn add_icon(hwnd: HWND) {
     let (icon, tip) = app(|a| (a.icon, a.tip.clone()));
     // At sign-in, the taskbar may not be ready yet.
@@ -193,12 +203,15 @@ fn add_icon(hwnd: HWND) {
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_HOTKEY => exclusive(|| run(hwnd, if wp == 1 { tray::CAPTURE } else { tray::RECAPTURE })),
+        tray::WM_TRAY if lp as u32 == WM_LBUTTONDBLCLK => {
+            if BUSY.get() {
+                raise_settings();
+            }
+            exclusive(|| run(hwnd, tray::SETTINGS));
+        }
         tray::WM_TRAY if lp as u32 == WM_RBUTTONUP => {
             if BUSY.get() {
-                let d = FindWindowW(null(), wide("Cliclac Settings").as_ptr());
-                if !d.is_null() {
-                    SetForegroundWindow(d);
-                }
+                raise_settings();
             }
             exclusive(|| {
                 let (cfg, can_save) = app(|a| (a.cfg.clone(), a.last.is_some()));

@@ -8,13 +8,13 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let n = |i: usize| a[i].parse::<i32>().unwrap();
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-    let img = grab(Region {
+    let region = Region {
         x: n(2),
         y: n(3),
         w: n(4),
         h: n(5),
-    })
-    .unwrap();
+    };
+    let img = grab(region, false).unwrap();
     let base = a[1].trim_end_matches("_444");
     let (fmt, ext) = match base.split('-').next().unwrap() {
         "png8" => (Format::Png { eight_bits: true }, "png"),

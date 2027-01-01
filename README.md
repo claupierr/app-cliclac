@@ -19,6 +19,7 @@ Windows 10 or 11, 64-bit. Download the [latest release](https://github.com/claup
 |---|---|
 | Capture region | F8 (Esc or right-click to cancel) |
 | Recapture last region | Shift+F8 |
+| Settings | double-click the icon |
 | Save last capture, Settings, Exit | right-click the icon |
 
 Another screenshot tool, such as Greenshot, may already use F8: close it or pick another key.
@@ -29,9 +30,15 @@ The exe is not signed, so Windows SmartScreen may show a warning the first time 
 
 | Content | Suggested format | Measured example |
 |---|---|---|
-| Photos, maps, busy screens | JPG 80% | 102 KB, compared with 1017 KB as 24-bit PNG |
+| Photos, maps, busy screens | JPG (90% by default) | 102 KB at 80%, compared with 1017 KB as 24-bit PNG |
 | Text, software, tables | 8-bit PNG | 16 KB, compared with 36 KB as JPG 80% |
 | Web, archiving | WebP | avoid in PowerPoint, which converts it to a larger PNG |
+
+From 90% up, JPG keeps full color detail: colored text is sharper, but files are larger.
+
+## Mouse pointer
+
+Check **Include mouse pointer** in the settings to show it in captures. It appears where it was when you pressed the hotkey, so place it before pressing F8.
 
 ## File names
 
