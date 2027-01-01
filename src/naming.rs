@@ -1,4 +1,4 @@
-//! Modèle de nom de fichier : YYYY MM DD hh nn ss et « .extension ».
+//! File name pattern: YYYY MM DD hh nn ss and ".extension".
 use std::{
     fs::OpenOptions,
     io::{ErrorKind, Write},
@@ -30,8 +30,8 @@ pub fn expand(pattern: &str, t: &SYSTEMTIME, ext: &str) -> String {
             word.push(c);
             continue;
         }
-        // Un mot n'est remplacé que s'il est entièrement fait de codes : les
-        // « nn » d'« Année » ou les « ss » de « Passage » restent intacts.
+        // A word is replaced only if it is made entirely of codes: the "nn" in
+        // "Dinner" and the "ss" in "Session" are left alone.
         out += &codes(&word, t).unwrap_or_else(|| word.clone());
         word.clear();
         if c != '\0' {
@@ -64,7 +64,7 @@ fn codes(mut w: &str, t: &SYSTEMTIME) -> Option<String> {
     Some(out)
 }
 
-/// Écrit sans jamais écraser : « nom.jpg », puis « nom (2).jpg », etc.
+/// Writes without ever overwriting: "name.jpg", then "name (2).jpg", and so on.
 pub fn save(dir: &Path, name: &str, data: &[u8]) -> Result<PathBuf, String> {
     let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
     for n in 1..10_000 {
@@ -78,14 +78,14 @@ pub fn save(dir: &Path, name: &str, data: &[u8]) -> Result<PathBuf, String> {
                 return f.write_all(data).map(|_| path.clone()).map_err(|e| {
                     drop(f);
                     let _ = std::fs::remove_file(&path);
-                    format!("Écriture impossible : {e}")
+                    format!("Could not write the file: {e}")
                 });
             }
             Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("Écriture impossible dans {} : {e}", dir.display())),
+            Err(e) => return Err(format!("Could not write to {}: {e}", dir.display())),
         }
     }
-    Err("Trop de fichiers portent déjà ce nom.".into())
+    Err("Too many files already have this name.".into())
 }
 
 #[cfg(test)]
@@ -106,19 +106,19 @@ mod tests {
     }
 
     #[test]
-    fn modele() {
+    fn pattern() {
         assert_eq!(expand(DEFAULT, &t(), "jpg"), "2027-01-02 03-04-05 - capture.jpg");
         assert_eq!(expand("YYYYMMDD_hhnnss", &t(), "png"), "20270102_030405.png");
         assert_eq!(
-            expand("Année Passage DD.extension", &t(), "webp"),
-            "Année Passage 02.webp"
+            expand("Dinner Session DD.extension", &t(), "webp"),
+            "Dinner Session 02.webp"
         );
         assert_eq!(expand("a/b:c", &t(), "jpg"), "a-b-c.jpg");
         assert!(is_valid(DEFAULT) && !is_valid("a/b") && !is_valid("  "));
     }
 
     #[test]
-    fn jamais_ecraser() {
+    fn never_overwrites() {
         let d = std::env::temp_dir().join(format!("cliclac_test_{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let a = save(&d, "x.jpg", b"1").unwrap();

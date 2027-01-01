@@ -5,9 +5,9 @@ fn run(program: &str, args: &[&str]) {
         .current_dir("assets")
         .args(args)
         .status()
-        .unwrap_or_else(|_| panic!("{program} introuvable : lancer « source env.sh »"))
+        .unwrap_or_else(|_| panic!("{program} not found: run `source env.sh` first"))
         .success();
-    assert!(ok, "{program} a échoué");
+    assert!(ok, "{program} failed");
 }
 
 fn main() {
@@ -20,8 +20,8 @@ fn main() {
     );
     println!("cargo:rustc-link-arg-bins={res}");
 
-    // GCC ajoute d'office son propre manifeste (default-manifest.o), en conflit
-    // avec le nôtre : on lui fait trouver un fichier objet vide à la place.
+    // GCC always adds its own manifest (default-manifest.o), which conflicts
+    // with ours, so we make it find an empty object file instead.
     let empty = format!("{out}/empty.c");
     fs::write(&empty, "").unwrap();
     run("gcc", &["-c", &empty, "-o", &format!("{out}/default-manifest.o")]);

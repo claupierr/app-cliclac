@@ -8,12 +8,12 @@ pub mod settings;
 pub mod startup;
 pub mod tray;
 
-/// Chaîne UTF-16 terminée par zéro, pour les API Win32.
+/// Null-terminated UTF-16 string for the Win32 API.
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-/// Copie `s` dans un champ Win32 de taille fixe, tronquée et terminée par zéro.
+/// Copies `s` into a fixed-size Win32 field, truncated and null-terminated.
 pub fn copy_wide(dst: &mut [u16], s: &str) {
     let n = dst.len() - 1;
     dst.fill(0);

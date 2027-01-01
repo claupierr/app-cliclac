@@ -1,4 +1,4 @@
-//! Compression JPG, PNG et WebP.
+//! JPG, PNG, and WebP compression.
 use crate::capture::Image;
 use std::collections::HashMap;
 
@@ -28,13 +28,13 @@ pub fn encode(img: &Image, f: Format) -> Result<Vec<u8>, String> {
     }
 }
 
-/// `subsample` : réduit la définition des couleurs (4:2:0), plus léger mais
-/// moins net sur le texte coloré.
+/// `subsample`: lowers color resolution (4:2:0), which is smaller but
+/// less sharp on colored text.
 pub fn jpg(img: &Image, quality: u8, subsample: bool) -> Result<Vec<u8>, String> {
     use jpeg_encoder::*;
     let (w, h) = match (u16::try_from(img.width), u16::try_from(img.height)) {
         (Ok(w), Ok(h)) => (w, h),
-        _ => return Err("Zone trop grande pour le format JPG.".into()),
+        _ => return Err("The region is too large for JPG.".into()),
     };
     let mut out = Vec::new();
     let mut e = Encoder::new(&mut out, quality.clamp(1, 100));
@@ -91,8 +91,8 @@ fn png8(img: &Image) -> Result<Vec<u8>, String> {
 
     let mut palette: Vec<[u8; 3]> = colors.iter().map(|c| c.0).collect();
     if palette.len() > 256 {
-        // Les couleurs dominantes (fonds, texte) restent exactes : un fond blanc
-        // doit rester blanc. Le reste de la palette est réparti par NeuQuant.
+        // Dominant colors (backgrounds, text) stay exact: a white background must
+        // stay white. NeuQuant spreads the rest of the palette.
         palette.truncate(64);
         let rgba: Vec<u8> = rgb(img).flat_map(|[r, g, b]| [r, g, b, 255]).collect();
         let nq = color_quant::NeuQuant::new(10, 192, &rgba);
@@ -123,7 +123,7 @@ fn webp(img: &Image, quality: u8) -> Result<Vec<u8>, String> {
             &mut p,
         );
         if n == 0 || p.is_null() {
-            return Err("Échec de la compression WebP (16383 pixels maximum par côté).".into());
+            return Err("WebP compression failed (the limit is 16383 pixels per side).".into());
         }
         let v = std::slice::from_raw_parts(p, n).to_vec();
         libwebp_sys::WebPFree(p as _);

@@ -1,10 +1,10 @@
-# Dessine cliclac.ico d'apres l'icone Material "photo_camera" (Google, Apache 2.0).
+# Draws cliclac.ico from the Material "photo_camera" icon (Google, Apache 2.0).
 Add-Type -AssemblyName System.Drawing
 $sizes = 16,20,24,32,40,48,64,256
 $pngs = foreach ($s in $sizes) {
   $b = New-Object Drawing.Bitmap $s,$s
   $g = [Drawing.Graphics]::FromImage($b); $g.SmoothingMode='AntiAlias'; $g.PixelOffsetMode='HighQuality'
-  # Trace sur une grille de 24 ; la zone utile (2..22) remplit l'icone.
+  # Drawn on a 24-unit grid; the useful area (2..22) fills the icon.
   $g.ScaleTransform($s/21, $s/21); $g.TranslateTransform(-1.5, -1.5)
   $p = New-Object Drawing.Drawing2D.GraphicsPath; $p.FillMode='Alternate'
   $p.AddLine(9,2,7.17,4); $p.AddLine(7.17,4,4,4); $p.AddArc(2,4,4,4,270,-90)

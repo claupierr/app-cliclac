@@ -1,5 +1,5 @@
-//! Pilote : dépose une capture dans le presse-papiers selon une variante.
-//! usage : pilot <variante> <x> <y> <l> <h> <dossier>
+//! Pilot: puts a capture on the clipboard using a given variant.
+//! usage: pilot <variant> <x> <y> <width> <height> <folder>
 use cliclac::{capture::*, clipboard::*, encode::*, wide};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::UI::{HiDpi::*, WindowsAndMessaging::*};
@@ -61,5 +61,5 @@ fn main() {
         );
         set(w, &items).unwrap();
     }
-    println!("{} octets, {ms} ms", data.len());
+    println!("{} bytes, {ms} ms", data.len());
 }

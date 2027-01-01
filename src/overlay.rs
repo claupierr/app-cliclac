@@ -1,4 +1,4 @@
-//! Sélection d'une zone à la souris sur une image figée de l'écran.
+//! Mouse selection of a region on a frozen image of the screen.
 use crate::{capture::*, wide};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
@@ -6,7 +6,7 @@ use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::{HiDpi::GetDpiForSystem, Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
 
-/// Contexte mémoire et son bitmap, libérés ensemble.
+/// Memory device context and its bitmap, freed together.
 struct Layer {
     dc: HDC,
     bmp: HBITMAP,
@@ -67,7 +67,7 @@ impl State {
         self.start.map(|s| Region::from_corners(s, self.cur))
     }
 
-    /// Zone à redessiner pour une sélection : cadre et étiquette compris.
+    /// Area to repaint for a selection, including the border and label.
     fn dirty(&self) -> Option<RECT> {
         let m = 40 * self.dpi / 96;
         self.selection().map(|r| RECT {
@@ -79,8 +79,8 @@ impl State {
     }
 }
 
-/// Affiche `frozen` en plein écran virtuel et attend un tracé. Le résultat est
-/// relatif au coin haut gauche de l'image ; `None` si l'utilisateur annule.
+/// Shows `frozen` across the virtual screen and waits for a drag. The result is
+/// relative to the top-left corner of the image; `None` if the user cancels.
 pub fn select(frozen: &Image, screen: Region) -> Result<Option<Region>, String> {
     let (w, h) = (frozen.width as i32, frozen.height as i32);
     let dark: Vec<u8> = frozen.bgrx.iter().map(|&b| (b as u16 * 140 / 255) as u8).collect();
@@ -91,7 +91,7 @@ pub fn select(frozen: &Image, screen: Region) -> Result<Option<Region>, String> 
     );
     drop(dark);
     let (Some(bright), Some(dim), Some(back)) = layers else {
-        return Err("Mémoire graphique insuffisante.".into());
+        return Err("Not enough graphics memory.".into());
     };
     unsafe {
         let dpi = GetDpiForSystem() as i32;
@@ -138,7 +138,7 @@ pub fn select(frozen: &Image, screen: Region) -> Result<Option<Region>, String> 
             lpszMenuName: null(),
             lpszClassName: class.as_ptr(),
         };
-        RegisterClassW(&wc); // échoue sans conséquence si la classe existe déjà
+        RegisterClassW(&wc); // harmless failure if the class already exists
         let previous = GetForegroundWindow();
         let hwnd = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
@@ -160,7 +160,7 @@ pub fn select(frozen: &Image, screen: Region) -> Result<Option<Region>, String> 
             SetForegroundWindow(hwnd);
             SetFocus(hwnd);
             let mut m: MSG = std::mem::zeroed();
-            // `done` est modifié par la procédure de fenêtre, via ce même pointeur.
+            // `done` is changed by the window procedure, through this same pointer.
             #[allow(clippy::while_immutable_condition)]
             while !(*state).done {
                 if GetMessageW(&mut m, null_mut(), 0, 0) <= 0 {
@@ -172,8 +172,8 @@ pub fn select(frozen: &Image, screen: Region) -> Result<Option<Region>, String> 
             (*state).done = true;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
             DestroyWindow(hwnd);
-            // Rend la main à l'application d'origine, prête pour Ctrl+V. Depuis le
-            // menu, c'était notre fenêtre invisible : Windows choisit la suivante.
+            // Give focus back to the original application, ready for Ctrl+V. From the
+            // menu, that was our invisible window: Windows picks the next one.
             if IsWindowVisible(previous) != 0 {
                 SetForegroundWindow(previous);
             }
@@ -181,7 +181,7 @@ pub fn select(frozen: &Image, screen: Region) -> Result<Option<Region>, String> 
         let state = Box::from_raw(state);
         DeleteObject(state.font as _);
         if hwnd.is_null() {
-            Err("L'écran de sélection n'a pas pu s'ouvrir.".into())
+            Err("Could not open the selection screen.".into())
         } else {
             Ok(state.result)
         }
@@ -193,7 +193,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     if s.is_null() {
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
-    // Aucune référence longue : certains appels Win32 rappellent cette fonction.
+    // No long-lived reference: some Win32 calls re-enter this function.
     let (w, h) = ((*s).w, (*s).h);
     let point = || {
         (
@@ -222,7 +222,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 let r = (*s).selection();
                 (*s).start = None;
                 ReleaseCapture();
-                // Un simple clic n'est pas un tracé : on attend le suivant.
+                // A plain click is not a drag: wait for the next one.
                 if r.is_some_and(|r| r.w > 2 && r.h > 2) {
                     (*s).result = r;
                     (*s).done = true;
@@ -278,7 +278,7 @@ unsafe fn paint(hwnd: HWND, s: &State) {
         GetTextExtentPoint32W(b, text.as_ptr(), n, &mut size);
         let pad = 5 * s.dpi / 96;
         let (lw, lh) = (size.cx + 2 * pad, size.cy + pad);
-        // Au-dessus de la zone, ou à l'intérieur s'il n'y a pas la place.
+        // Above the region, or inside it if there is no room.
         let x = r.x.min(s.w - lw).max(0);
         let y = if r.y >= lh + pad { r.y - lh - pad } else { r.y + pad };
         let bg = CreateSolidBrush(0x00202020);

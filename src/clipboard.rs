@@ -1,4 +1,4 @@
-//! Dépôt d'une capture dans le presse-papiers.
+//! Puts a capture on the clipboard.
 use crate::{
     capture::{header, Image},
     encode::Format,
@@ -18,7 +18,7 @@ pub fn register(name: &str) -> u32 {
     unsafe { RegisterClipboardFormatW(wide(name).as_ptr()) }
 }
 
-/// Bitmap non compressé, pour les applications qui ne lisent que cela.
+/// Uncompressed bitmap, for applications that read nothing else.
 pub fn dib(img: &Image) -> Vec<u8> {
     let h = header(img.width as i32, img.height as i32);
     let mut v = Vec::with_capacity(40 + img.bgrx.len());
@@ -29,7 +29,7 @@ pub fn dib(img: &Image) -> Vec<u8> {
     v
 }
 
-/// Structure DROPFILES suivie d'un seul chemin.
+/// DROPFILES structure followed by a single path.
 pub fn hdrop(path: &Path) -> Vec<u8> {
     use std::os::windows::ffi::OsStrExt;
     let mut v = Vec::new();
@@ -49,21 +49,21 @@ impl Drop for Open {
     }
 }
 
-/// Remplace le contenu du presse-papiers ; l'ordre des formats est conservé.
+/// Replaces the clipboard contents; the order of the formats is kept.
 pub fn set(owner: HWND, items: &[(u32, Vec<u8>)]) -> Result<(), String> {
     unsafe {
-        // Une autre application peut le tenir ouvert un court instant.
+        // Another application may hold it open for a moment.
         let mut tries = 0;
         while OpenClipboard(owner) == 0 {
             tries += 1;
             if tries == 20 {
-                return Err("Le presse-papiers est occupé par une autre application.".into());
+                return Err("The clipboard is in use by another application.".into());
             }
             std::thread::sleep(Duration::from_millis(25));
         }
         let _close = Open;
         if EmptyClipboard() == 0 {
-            return Err("Le presse-papiers n'a pas pu être vidé.".into());
+            return Err("Could not empty the clipboard.".into());
         }
         for (fmt, data) in items {
             let h = GlobalAlloc(GMEM_MOVEABLE, data.len());
@@ -72,45 +72,45 @@ pub fn set(owner: HWND, items: &[(u32, Vec<u8>)]) -> Result<(), String> {
                 if !h.is_null() {
                     GlobalFree(h);
                 }
-                return Err("Mémoire insuffisante.".into());
+                return Err("Not enough memory.".into());
             }
             std::ptr::copy_nonoverlapping(data.as_ptr(), p as *mut u8, data.len());
             GlobalUnlock(h);
             if SetClipboardData(*fmt, h).is_null() {
                 GlobalFree(h);
-                return Err("Windows a refusé l'image dans le presse-papiers.".into());
+                return Err("Windows did not accept the image on the clipboard.".into());
             }
         }
         Ok(())
     }
 }
 
-/// Dossier temporaire propre à Cliclac. Il sert au collage du WebP, que les
-/// applications ne savent lire que sous forme de fichier.
+/// Cliclac's own temporary folder. It is used to paste WebP, which
+/// applications can only read as a file.
 fn temp_dir() -> PathBuf {
     std::env::temp_dir().join("Cliclac")
 }
 
-/// Supprime les WebP temporaires (rien d'autre).
+/// Deletes the temporary WebP files (and nothing else).
 pub fn clean_temp() {
     for f in std::fs::read_dir(temp_dir()).into_iter().flatten().flatten() {
         if f.path().extension().is_some_and(|e| e == "webp") {
             let _ = std::fs::remove_file(f.path());
         }
     }
-    let _ = std::fs::remove_dir(temp_dir()); // échoue s'il n'est pas vide
+    let _ = std::fs::remove_dir(temp_dir()); // fails if the folder is not empty
 }
 
-/// Dépose la capture : format compressé d'abord, bitmap en secours.
-/// Vérifié avec PowerPoint 365 : JFIF et PNG y sont conservés à l'octet près.
+/// Puts the capture on the clipboard: compressed format first, bitmap as a fallback.
+/// Checked with PowerPoint 365: JFIF and PNG are kept byte for byte.
 pub fn put(owner: HWND, img: &Image, data: &[u8], f: Format, name: &str) -> Result<(), String> {
     let mut items = match f {
         Format::Jpg { .. } => vec![(register("JFIF"), data.to_vec())],
         Format::Png { .. } => vec![(register("PNG"), data.to_vec())],
         Format::Webp { .. } => {
             let mut v = vec![(register("image/webp"), data.to_vec())];
-            // Un fichier par capture : une application peut lire le sien plus
-            // tard. Sans fichier, les autres formats restent utilisables.
+            // One file per capture: an application may read its own later on.
+            // Without a file, the other formats are still usable.
             let _ = std::fs::create_dir_all(temp_dir());
             if let Ok(file) = crate::naming::save(&temp_dir(), name, data) {
                 v.push((CF_HDROP, hdrop(&file)));

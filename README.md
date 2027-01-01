@@ -1,62 +1,60 @@
 # Cliclac
 
-[English](README.en.md)
+A lightweight region screenshot tool for Windows. It puts an **already compressed** image (JPG, PNG, or WebP) on the clipboard. Pasted into PowerPoint, a JPG or PNG keeps its format and size.
 
-Outil de capture d'écran léger pour Windows. Il place dans le presse-papiers une image **déjà compressée** (JPG, PNG ou WebP). Collée dans PowerPoint, elle garde son format et son poids.
+![Settings window](docs/settings.png)
 
-![Fenêtre des paramètres](docs/parametres.png)
+## Why
 
-## Pourquoi
+Most screenshot tools copy a PNG or an uncompressed image. Presentations full of screenshots quickly become very large, and PowerPoint cannot convert those images to JPG. Cliclac compresses before copying.
 
-La plupart des outils de capture copient une image PNG ou non compressée. Une présentation remplie de captures devient vite très lourde, et PowerPoint ne sait pas convertir ces images en JPG. Cliclac compresse avant de copier.
+- A single portable exe of about 1.3 MB, with no installer and no admin rights
+- No network access, no data collection
 
-- Un seul exe d'environ 1,3 Mo, portable, sans installateur ni droits administrateur
-- Aucune connexion réseau, aucune collecte de données
+## Usage
 
-## Utilisation
+Windows 10 or 11, 64-bit. Download the [latest release](https://github.com/claupierr/app-cliclac/releases), copy `cliclac.exe` to a writable folder, and run it. The blue icon appears near the clock, sometimes behind the `^` arrow.
 
-Windows 10 ou 11, 64 bits. Télécharger la [dernière version](https://github.com/claupierr/app-cliclac/releases), copier `cliclac.exe` dans un dossier où l'on peut écrire, puis le lancer. L'icône bleue apparaît près de l'horloge, parfois derrière la flèche `^`.
-
-| Action | Par défaut |
+| Action | Default |
 |---|---|
-| Capturer une zone | F8 (Échap ou clic droit pour annuler) |
-| Re-capturer la dernière zone | Maj+F8 |
-| Enregistrer la dernière capture, Paramètres, Quitter | clic droit sur l'icône |
+| Capture region | F8 (Esc or right-click to cancel) |
+| Recapture last region | Shift+F8 |
+| Save last capture, Settings, Exit | right-click the icon |
 
-Un autre outil de capture (Greenshot, par exemple) peut déjà occuper F8 : le quitter ou choisir une autre touche.
+Another screenshot tool, such as Greenshot, may already use F8: close it or pick another key.
 
-L'exe n'est pas signé : Windows SmartScreen peut afficher un avertissement au premier lancement.
+The exe is not signed, so Windows SmartScreen may show a warning the first time you run it.
 
-## Quel format choisir ?
+## Which format?
 
-| Contenu | Format conseillé | Exemple mesuré |
+| Content | Suggested format | Measured example |
 |---|---|---|
-| Photo, carte, écran chargé | JPG 80 % | 102 Ko, contre 1017 Ko en PNG 24 bits |
-| Texte, logiciel, tableau | PNG 8 bits | 16 Ko, contre 36 Ko en JPG 80 % |
-| Web, archivage | WebP | à éviter dans PowerPoint, qui le convertit en PNG plus lourd |
+| Photos, maps, busy screens | JPG 80% | 102 KB, compared with 1017 KB as 24-bit PNG |
+| Text, software, tables | 8-bit PNG | 16 KB, compared with 36 KB as JPG 80% |
+| Web, archiving | WebP | avoid in PowerPoint, which converts it to a larger PNG |
 
-## Nom des fichiers
+## File names
 
-`YYYY` année, `MM` mois, `DD` jour, `hh` heure, `nn` minutes, `ss` secondes, `extension` selon le format.
-Un fichier existant n'est jamais écrasé.
+`YYYY` year, `MM` month, `DD` day, `hh` hour, `nn` minutes, `ss` seconds, `extension` depending on the format.
+Existing files are never overwritten.
 
-## Fichiers et désinstallation
+## Files and uninstalling
 
-- Réglages : `cliclac.toml`, à côté de l'exe.
-- Lancement au démarrage : une entrée dans `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, seulement si la case est cochée.
-- Format WebP uniquement : des fichiers temporaires dans `%TEMP%\Cliclac`, supprimés à la fermeture, ou au lancement suivant si l'un d'eux est encore dans le presse-papiers.
+- Settings: `cliclac.toml`, next to the exe.
+- Launch at startup: one entry in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, only if the box is checked.
+- WebP only: temporary files in `%TEMP%\Cliclac`, deleted on exit, or at the next launch if one of them is still on the clipboard.
 
-Pour désinstaller : décocher le lancement au démarrage, quitter, supprimer le dossier.
+To uninstall, uncheck the startup option, exit, and delete the folder.
 
-## Limites connues
+## Known limitations
 
-- L'interface est en français uniquement.
-- Plusieurs écrans et échelles d'affichage autres que 100 % : pris en charge par le code, pas encore testés en conditions réelles.
+- The interface is in English only.
+- Multiple monitors and display scaling other than 100% are handled in code but not yet tested on real setups.
 
-## Compiler et contribuer
+## Building and contributing
 
-Voir [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Licence
+## License
 
-[MIT](LICENSE). Composants tiers : [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
+[MIT](LICENSE). Third-party components: [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).

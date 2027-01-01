@@ -1,10 +1,10 @@
-//! Lecture de l'écran. Toutes les coordonnées sont en pixels physiques, dans
-//! l'espace de l'écran virtuel (négatives possibles à gauche du principal).
+//! Screen reading. All coordinates are physical pixels in virtual-screen
+//! space (they can be negative to the left of the primary monitor).
 use std::ptr::null_mut;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-/// Image 32 bits BGRX, lignes de haut en bas.
+/// 32-bit BGRX image, rows from top to bottom.
 #[derive(Clone)]
 pub struct Image {
     pub width: u32,
@@ -21,7 +21,7 @@ pub struct Region {
 }
 
 impl Region {
-    /// Rectangle couvrant deux pixels inclus, quel que soit le sens du tracé.
+    /// Rectangle covering both corner pixels, whatever the drag direction.
     pub fn from_corners(a: (i32, i32), b: (i32, i32)) -> Self {
         Region {
             x: a.0.min(b.0),
@@ -31,7 +31,7 @@ impl Region {
         }
     }
 
-    /// Partie commune avec `o`, ou `None` si elles ne se touchent pas.
+    /// The part shared with `o`, or `None` if they do not overlap.
     pub fn intersect(self, o: Region) -> Option<Region> {
         let (x, y) = (self.x.max(o.x), self.y.max(o.y));
         let r = self.x.saturating_add(self.w).min(o.x.saturating_add(o.w));
@@ -46,7 +46,7 @@ impl Region {
 }
 
 impl Image {
-    /// Découpe une zone, exprimée par rapport au coin haut gauche de l'image.
+    /// Crops a region, relative to the top-left corner of the image.
     pub fn crop(&self, r: Region) -> Option<Image> {
         let r = r.intersect(Region {
             x: 0,
@@ -83,15 +83,15 @@ pub fn virtual_screen() -> Region {
 }
 
 pub fn grab(r: Region) -> Result<Image, String> {
-    let r = r.intersect(virtual_screen()).ok_or("La zone est hors de l'écran.")?;
+    let r = r.intersect(virtual_screen()).ok_or("The region is off-screen.")?;
     unsafe {
         let screen = GetDC(null_mut());
         if screen.is_null() {
-            return Err("Écran inaccessible.".into());
+            return Err("The screen is not accessible.".into());
         }
         let dc = CreateCompatibleDC(screen);
         let bmp = CreateCompatibleBitmap(screen, r.w, r.h);
-        let mut out = Err("La lecture de l'écran a échoué.".to_string());
+        let mut out = Err("Could not read the screen.".to_string());
         if !dc.is_null() && !bmp.is_null() {
             let old = SelectObject(dc, bmp as _);
             let copied = BitBlt(dc, 0, 0, r.w, r.h, screen, r.x, r.y, SRCCOPY | CAPTUREBLT);

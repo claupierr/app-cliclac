@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-//! Cliclac : capture de zone vers un presse-papiers compressé.
+//! Cliclac: captures a screen region to the clipboard, already compressed.
 use cliclac::{
     capture::{self, Region},
     clipboard,
@@ -31,25 +31,25 @@ struct App {
     last: Option<Last>,
     icon: HICON,
     tip: String,
-    /// L'impossibilité d'écrire les réglages n'est signalée qu'une fois.
+    /// A failure to write the settings is reported only once.
     warned: bool,
-    /// Faux tant que le fichier de réglages n'a pas pu être lu ni copié.
+    /// False as long as the settings file could be neither read nor backed up.
     writable: bool,
-    /// Version du presse-papiers après notre dernier dépôt.
+    /// Clipboard version after our last update.
     sequence: u32,
 }
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
-    /// Menu, sélection ou paramètres en cours : ils traitent les messages et
-    /// ne doivent pas se superposer.
+    /// A menu, selection, or settings window is open: each one pumps messages,
+    /// and they must not overlap.
     static BUSY: Cell<bool> = const { Cell::new(false) };
     static TASKBAR: Cell<u32> = const { Cell::new(0) };
 }
 
-/// Accès bref à l'état. Ne jamais y appeler une fonction qui traite des messages.
+/// Brief access to the state. Never call a function that pumps messages in here.
 fn app<R>(f: impl FnOnce(&mut App) -> R) -> R {
-    APP.with(|a| f(a.borrow_mut().as_mut().expect("application initialisée")))
+    APP.with(|a| f(a.borrow_mut().as_mut().expect("application is initialized")))
 }
 
 fn store(hwnd: HWND) {
@@ -63,13 +63,13 @@ fn store(hwnd: HWND) {
         e.filter(|_| first)
     });
     if let Some(e) = err {
-        tray::notify(hwnd, "Réglages", &e, true);
+        tray::notify(hwnd, "Settings", &e, true);
     }
 }
 
 fn take(hwnd: HWND, again: bool) -> Result<(), String> {
-    let (cfg, zone) = app(|a| (a.cfg.clone(), a.cfg.derniere_zone));
-    let (img, region) = match zone.filter(|_| again) {
+    let (cfg, last_region) = app(|a| (a.cfg.clone(), a.cfg.last_region));
+    let (img, region) = match last_region.filter(|_| again) {
         Some(r) => (capture::grab(r)?, r),
         None => {
             let screen = capture::virtual_screen();
@@ -77,7 +77,7 @@ fn take(hwnd: HWND, again: bool) -> Result<(), String> {
             let Some(r) = overlay::select(&frozen, screen)? else {
                 return Ok(());
             };
-            let img = frozen.crop(r).ok_or("Zone vide.")?;
+            let img = frozen.crop(r).ok_or("The region is empty.")?;
             (
                 img,
                 Region {
@@ -89,23 +89,23 @@ fn take(hwnd: HWND, again: bool) -> Result<(), String> {
         }
     };
     let f = cfg.output();
-    let name = naming::expand(&cfg.nom, &naming::now(), f.extension());
+    let name = naming::expand(&cfg.name_pattern, &naming::now(), f.extension());
     let data = encode::encode(&img, f)?;
     let put = clipboard::put(hwnd, &img, &data, f, &name);
     let tip = format!(
-        "Cliclac : {} × {}, {}, {} Ko",
+        "Cliclac: {} × {}, {}, {} KB",
         img.width,
         img.height,
         f.extension().to_uppercase(),
         data.len().div_ceil(1024)
     );
     tray::tip(hwnd, &tip);
-    // Même si le presse-papiers a échoué, la capture reste enregistrable.
+    // Even if the clipboard failed, the capture can still be saved.
     let moved = app(|a| {
         a.last = Some(Last { data, name });
         a.tip = tip;
         a.sequence = unsafe { GetClipboardSequenceNumber() };
-        a.cfg.derniere_zone.replace(region) != Some(region)
+        a.cfg.last_region.replace(region) != Some(region)
     });
     if moved {
         store(hwnd);
@@ -119,23 +119,23 @@ fn save(hwnd: HWND) -> Result<(), String> {
         None => Ok(None),
     })?;
     if let Some(p) = path {
-        tray::notify(hwnd, "Capture enregistrée", &p.display().to_string(), false);
+        tray::notify(hwnd, "Capture saved", &p.display().to_string(), false);
     }
     Ok(())
 }
 
 fn register_hotkeys(hwnd: HWND) {
-    let (a, b) = app(|a| (a.cfg.touche_capture, a.cfg.touche_recapture));
+    let (a, b) = app(|a| (a.cfg.capture_hotkey, a.cfg.recapture_hotkey));
     let errors: Vec<String> = [(1, a), (2, b)]
         .into_iter()
         .filter_map(|(id, k)| config::register_hotkey(hwnd, id, k).err())
         .collect();
     if !errors.is_empty() {
         let text = format!(
-            "{} Changez-le dans les paramètres ou fermez l'autre application.",
+            "{} Change it in the settings or close the other application.",
             errors.join(" ")
         );
-        tray::notify(hwnd, "Raccourci indisponible", &text, true);
+        tray::notify(hwnd, "Hotkey unavailable", &text, true);
     }
 }
 
@@ -147,7 +147,7 @@ fn open_settings(hwnd: HWND) {
             app(|a| {
                 a.cfg = c;
                 a.warned = false;
-                a.writable = true; // choix explicite de l'utilisateur
+                a.writable = true; // explicit choice by the user
             });
             store(hwnd);
         }
@@ -184,7 +184,7 @@ fn exclusive(f: impl FnOnce()) {
 
 fn add_icon(hwnd: HWND) {
     let (icon, tip) = app(|a| (a.icon, a.tip.clone()));
-    // À l'ouverture de session, la barre des tâches peut ne pas être prête.
+    // At sign-in, the taskbar may not be ready yet.
     if !tray::add(hwnd, icon, &tip) {
         unsafe { SetTimer(hwnd, TIMER_TRAY, 2000, None) };
     }
@@ -195,7 +195,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         WM_HOTKEY => exclusive(|| run(hwnd, if wp == 1 { tray::CAPTURE } else { tray::RECAPTURE })),
         tray::WM_TRAY if lp as u32 == WM_RBUTTONUP => {
             if BUSY.get() {
-                let d = FindWindowW(null(), wide("Paramètres de Cliclac").as_ptr());
+                let d = FindWindowW(null(), wide("Cliclac Settings").as_ptr());
                 if !d.is_null() {
                     SetForegroundWindow(d);
                 }
@@ -204,7 +204,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 let (cfg, can_save) = app(|a| (a.cfg.clone(), a.last.is_some()));
                 let id = tray::menu(hwnd, &cfg, can_save);
                 if id == tray::CAPTURE || id == tray::RECAPTURE {
-                    // Laisse le menu disparaître avant de lire l'écran.
+                    // Let the menu fade out before reading the screen.
                     std::thread::sleep(std::time::Duration::from_millis(250));
                 }
                 run(hwnd, id);
@@ -212,8 +212,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         }
         WM_ALREADY => tray::notify(
             hwnd,
-            "Cliclac est déjà lancé",
-            "Clic droit sur son icône pour ouvrir le menu.",
+            "Cliclac is already running",
+            "Right-click its icon to open the menu.",
             false,
         ),
         WM_TIMER if wp == TIMER_TRAY => {
@@ -223,7 +223,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         WM_DESTROY => {
             tray::remove(hwnd);
             settings::suspend_hotkeys(hwnd);
-            // Un WebP encore dans le presse-papiers doit rester collable.
+            // A WebP still on the clipboard must remain pasteable.
             if GetClipboardSequenceNumber() != app(|a| a.sequence) {
                 clipboard::clean_temp();
             }
@@ -231,7 +231,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         }
         m if m != 0 && m == TASKBAR.get() => {
             KillTimer(hwnd, TIMER_TRAY);
-            // Aussi envoyé quand l'échelle de l'écran change : icône à recharger.
+            // Also sent when the display scale changes: the icon must be reloaded.
             let old = app(|a| std::mem::replace(&mut a.icon, tray::icon()));
             add_icon(hwnd);
             DestroyIcon(old);
@@ -244,7 +244,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
 fn main() {
     unsafe {
         let class = wide("CliclacMain");
-        let mutex = CreateMutexW(null(), 0, wide("Local\\CliclacInstanceUnique").as_ptr());
+        let mutex = CreateMutexW(null(), 0, wide("Local\\CliclacSingleInstance").as_ptr());
         if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
             PostMessageW(FindWindowW(class.as_ptr(), null()), WM_ALREADY, 0, 0);
             return;
@@ -271,8 +271,8 @@ fn main() {
         wc.hInstance = inst;
         wc.lpszClassName = class.as_ptr();
         RegisterClassW(&wc);
-        // Fenêtre invisible mais de premier niveau : « TaskbarCreated » n'est pas
-        // envoyé aux fenêtres de type message.
+        // Invisible but top-level window: "TaskbarCreated" is not sent to
+        // message-only windows.
         let hwnd = CreateWindowExW(
             0,
             class.as_ptr(),
@@ -288,13 +288,13 @@ fn main() {
             null(),
         );
         if hwnd.is_null() {
-            config::error_box(null_mut(), "Cliclac n'a pas pu démarrer.");
+            config::error_box(null_mut(), "Cliclac could not start.");
             return;
         }
         add_icon(hwnd);
         startup::refresh();
         if let Some(w) = warning {
-            tray::notify(hwnd, "Réglages", &w, true);
+            tray::notify(hwnd, "Settings", &w, true);
         } else {
             store(hwnd);
         }

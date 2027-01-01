@@ -1,12 +1,12 @@
-# Contribuer
+# Contributing
 
-Signalements et propositions bienvenus, en français ou en anglais.
+Issues and pull requests are welcome. Please write them in English.
 
-Cliclac reste volontairement simple : pas d'éditeur, d'annotations ni d'envoi en ligne. Avant une nouvelle fonction, ouvrir un ticket pour en discuter.
+Cliclac is deliberately simple: no editor, annotations, or uploads. Before working on a new feature, open an issue to discuss it.
 
-Pour un problème, indiquer la version de Windows, le nombre d'écrans et leur échelle, le format choisi et l'application où l'image est collée. Attention aux informations personnelles visibles sur les captures jointes.
+When reporting a problem, include your Windows version, the number of monitors and their scaling, the selected format, and the application you pasted into. Check attached screenshots for personal information.
 
-## Compiler
+## Building
 
 ```sh
 winget install Rustlang.Rustup
@@ -14,14 +14,14 @@ winget install BrechtSanders.WinLibs.POSIX.MSVCRT
 rustup default stable-x86_64-pc-windows-gnu
 ```
 
-Puis, dans un nouveau terminal Git Bash :
+Then, in a new Git Bash terminal:
 
 ```sh
 source env.sh
 cargo build --release    # target/release/cliclac.exe
 ```
 
-## Avant de proposer une modification
+## Before opening a pull request
 
 ```sh
 cargo fmt
@@ -29,22 +29,22 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-- Presse-papiers modifié : compiler `cargo build --release --example pilot`, puis lancer `tests/ppt_paste.ps1 -Out <dossier>`. Le script ouvre PowerPoint et remplace le contenu du presse-papiers.
-- Dépendance modifiée : lancer `scripts/third-party.sh` pour mettre à jour les licences.
+- Clipboard changes: run `cargo build --release --example pilot`, then `tests/ppt_paste.ps1 -Out <folder>`. The script opens PowerPoint and replaces the clipboard contents.
+- Dependency changes: run `scripts/third-party.sh` to update the licenses.
 
-## Organisation du code
+## Code layout
 
-| Fichier | Rôle |
+| File | Purpose |
 |---|---|
-| `src/main.rs` | instance unique, messages, commandes |
-| `src/tray.rs` | icône, menu, notifications |
-| `src/overlay.rs` | sélection de la zone |
-| `src/capture.rs` | lecture de l'écran |
+| `src/main.rs` | single instance, messages, commands |
+| `src/tray.rs` | icon, menu, notifications |
+| `src/overlay.rs` | region selection |
+| `src/capture.rs` | screen reading |
 | `src/encode.rs` | JPG, PNG, WebP |
-| `src/clipboard.rs` | dépôt dans le presse-papiers |
-| `src/settings.rs`, `assets/cliclac.rc` | fenêtre des paramètres |
-| `src/config.rs`, `src/naming.rs`, `src/startup.rs` | réglages, noms de fichiers, démarrage |
+| `src/clipboard.rs` | putting images on the clipboard |
+| `src/settings.rs`, `assets/cliclac.rc` | settings window |
+| `src/config.rs`, `src/naming.rs`, `src/startup.rs` | settings file, file names, startup |
 
-## Publier une version
+## Releasing
 
-Mettre à jour le numéro dans `Cargo.toml`, `assets/cliclac.rc`, `assets/cliclac.manifest` et `CHANGELOG.md`, puis pousser une étiquette `v1.2.3`. GitHub compile et prépare un brouillon de version, à relire avant publication.
+Update the version in `Cargo.toml`, `assets/cliclac.rc`, `assets/cliclac.manifest`, and `CHANGELOG.md`, then push a tag such as `v1.2.3`. GitHub builds the app and prepares a draft release to review before publishing.

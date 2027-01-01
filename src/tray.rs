@@ -1,9 +1,9 @@
-//! Icône de la zone de notification, messages et menu.
+//! Notification area icon, messages, and menu.
 use crate::{config::Config, copy_wide, wide};
-use std::ptr::{null, null_mut};
+use std::ptr::null;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::UI::{Controls::*, Shell::*, WindowsAndMessaging::*};
+use windows_sys::Win32::UI::{Shell::*, WindowsAndMessaging::*};
 
 pub const WM_TRAY: u32 = WM_APP + 1;
 pub const CAPTURE: usize = 1;
@@ -14,9 +14,8 @@ pub const QUIT: usize = 5;
 
 pub fn icon() -> HICON {
     unsafe {
-        let mut h = null_mut();
-        LoadIconMetric(GetModuleHandleW(null()), 1 as _, LIM_SMALL, &mut h);
-        h
+        let (w, h) = (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
+        LoadImageW(GetModuleHandleW(null()), 1 as _, IMAGE_ICON, w, h, 0) as HICON
     }
 }
 
@@ -34,7 +33,7 @@ pub fn add(hwnd: HWND, icon: HICON, tip: &str) -> bool {
     d.uCallbackMessage = WM_TRAY;
     d.hIcon = icon;
     copy_wide(&mut d.szTip, tip);
-    // NIM_ADD échoue si l'icône est encore là : il suffit de la mettre à jour.
+    // NIM_ADD fails if the icon is still there: updating it is enough.
     unsafe { Shell_NotifyIconW(NIM_ADD, &d) != 0 || Shell_NotifyIconW(NIM_MODIFY, &d) != 0 }
 }
 
@@ -58,7 +57,7 @@ pub fn notify(hwnd: HWND, title: &str, text: &str, warning: bool) {
     unsafe { Shell_NotifyIconW(NIM_MODIFY, &d) };
 }
 
-/// Affiche le menu et renvoie la commande choisie, 0 si aucune.
+/// Shows the menu and returns the chosen command, or 0 if none.
 pub fn menu(hwnd: HWND, c: &Config, can_save: bool) -> usize {
     unsafe {
         let m = CreatePopupMenu();
@@ -70,25 +69,20 @@ pub fn menu(hwnd: HWND, c: &Config, can_save: bool) -> usize {
             };
             AppendMenuW(m, MF_STRING | flags, id, wide(&t).as_ptr());
         };
-        add(CAPTURE, "&Capturer une zone", c.touche_capture.label(), 0);
-        add(
-            RECAPTURE,
-            "&Re-capturer la dernière zone",
-            c.touche_recapture.label(),
-            0,
-        );
+        add(CAPTURE, "&Capture region", c.capture_hotkey.label(), 0);
+        add(RECAPTURE, "&Recapture last region", c.recapture_hotkey.label(), 0);
         add(
             SAVE,
-            "&Enregistrer la dernière capture",
+            "&Save last capture",
             String::new(),
             if can_save { 0 } else { MF_GRAYED },
         );
         AppendMenuW(m, MF_SEPARATOR, 0, null());
-        add(SETTINGS, "&Paramètres…", String::new(), 0);
-        add(QUIT, "&Quitter", String::new(), 0);
+        add(SETTINGS, "Se&ttings…", String::new(), 0);
+        add(QUIT, "E&xit", String::new(), 0);
         let mut p = POINT { x: 0, y: 0 };
         GetCursorPos(&mut p);
-        // Sans premier plan, le menu ne se fermerait pas au clic extérieur.
+        // Without foreground status, the menu would not close on an outside click.
         SetForegroundWindow(hwnd);
         let id = TrackPopupMenu(
             m,

@@ -1,10 +1,10 @@
-//! Lancement au démarrage, par l'entrée « Run » de l'utilisateur courant.
+//! Launch at startup, through the current user's "Run" registry entry.
 use crate::wide;
 use std::ptr::null_mut;
 use windows_sys::Win32::System::Registry::*;
 
 const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-/// Le Gestionnaire des tâches note ici les programmes désactivés.
+/// Task Manager records disabled programs here.
 const APPROVED: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
 const NAME: &str = "Cliclac";
 
@@ -81,13 +81,11 @@ pub fn set(on: bool) -> Result<(), String> {
     if r == 0 {
         Ok(())
     } else {
-        Err(format!(
-            "Le lancement au démarrage n'a pas pu être modifié (erreur {r})."
-        ))
+        Err(format!("Could not change the startup setting (error {r})."))
     }
 }
 
-/// Corrige l'entrée si l'exécutable a été déplacé depuis.
+/// Fixes the entry if the executable has been moved since.
 pub fn refresh() {
     if let Some(cur) = read(RUN) {
         let want: Vec<u8> = command().iter().flat_map(|u| u.to_le_bytes()).collect();

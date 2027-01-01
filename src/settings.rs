@@ -1,6 +1,7 @@
-//! Fenêtre des paramètres (boîte de dialogue 100 de assets/cliclac.rc).
+//! Settings window (dialog 100 in assets/cliclac.rc).
 use crate::{config::*, naming, startup, wide};
 use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicIsize, Ordering};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::System::{Com::CoTaskMemFree, LibraryLoader::GetModuleHandleW};
 use windows_sys::Win32::UI::{Controls::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*};
@@ -21,15 +22,15 @@ const PREVIEW: i32 = 113;
 const STARTUP: i32 = 114;
 
 struct Dialog {
-    /// Fenêtre principale, propriétaire des raccourcis.
+    /// Main window, which owns the hotkeys.
     main: HWND,
     cfg: Config,
     ready: bool,
 }
 
-/// Ouvre la fenêtre. Les raccourcis doivent être suspendus avant l'appel, sinon
-/// leurs touches n'arriveraient jamais aux champs de saisie.
-/// Si l'utilisateur valide, les nouveaux raccourcis sont déjà inscrits.
+/// Opens the window. Hotkeys must be suspended before the call, otherwise
+/// their keys would never reach the input fields.
+/// If the user confirms, the new hotkeys are already registered.
 pub fn show(main: HWND, cfg: &Config) -> Option<Config> {
     let mut d = Dialog {
         main,
@@ -60,21 +61,76 @@ unsafe fn set_text(h: HWND, id: i32, s: &str) {
 }
 
 unsafe fn hotkey(h: HWND, id: i32) -> Hotkey {
-    let v = SendDlgItemMessageW(h, id, HKM_GETHOTKEY, 0, 0) as u32;
-    let m = v >> 8;
-    Hotkey {
-        vk: v as u8,
-        shift: m & HOTKEYF_SHIFT != 0,
-        ctrl: m & HOTKEYF_CONTROL != 0,
-        alt: m & HOTKEYF_ALT != 0,
-    }
+    Hotkey::unpack(GetWindowLongPtrW(GetDlgItem(h, id), GWLP_USERDATA))
 }
 
-unsafe fn set_hotkey(h: HWND, id: i32, k: Hotkey) {
-    let on = |b: bool, m: u32| if b { m } else { 0 };
-    let ext = matches!(k.vk as u16, VK_PRIOR..=VK_DOWN | VK_INSERT | VK_DELETE);
-    let m = on(k.shift, HOTKEYF_SHIFT) | on(k.ctrl, HOTKEYF_CONTROL) | on(k.alt, HOTKEYF_ALT) | on(ext, HOTKEYF_EXT);
-    SendDlgItemMessageW(h, id, HKM_SETHOTKEY, (k.vk as u32 | m << 8) as usize, 0);
+unsafe fn show_hotkey(field: HWND, k: Hotkey) {
+    SetWindowLongPtrW(field, GWLP_USERDATA, k.pack());
+    let label = if k.vk == 0 { "None".into() } else { k.label() };
+    SetWindowTextW(field, wide(&label).as_ptr());
+}
+
+/// Standard window procedure of text fields, called by `hotkey_proc`.
+static EDIT_PROC: AtomicIsize = AtomicIsize::new(0);
+
+/// Turns a text field into a hotkey field. The Windows hotkey control is not
+/// used because it names keys in the system language.
+unsafe fn init_hotkey(h: HWND, id: i32, k: Hotkey) {
+    let field = GetDlgItem(h, id);
+    show_hotkey(field, k);
+    EDIT_PROC.store(
+        SetWindowLongPtrW(field, GWLP_WNDPROC, hotkey_proc as *const () as isize),
+        Ordering::Relaxed,
+    );
+}
+
+unsafe extern "system" fn hotkey_proc(field: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let down = |k: u16| GetKeyState(k as i32) < 0;
+    let (shift, ctrl, alt) = (down(VK_SHIFT), down(VK_CONTROL), down(VK_MENU));
+    let bare = !shift && !ctrl && !alt;
+    let key = wp as u16;
+    match msg {
+        WM_GETDLGCODE => {
+            // Tab, Enter, and Esc keep their usual role in the dialog.
+            let usual = matches!(key, VK_TAB | VK_RETURN | VK_ESCAPE) && !ctrl && !alt;
+            return if usual { DLGC_WANTCHARS } else { DLGC_WANTALLKEYS } as LRESULT;
+        }
+        WM_SYSKEYDOWN if key == VK_F4 && alt && !ctrl && !shift => {}
+        WM_KEYDOWN | WM_SYSKEYDOWN => {
+            match key {
+                VK_SHIFT | VK_CONTROL | VK_MENU | VK_CAPITAL | VK_NUMLOCK | VK_LWIN | VK_RWIN | VK_PROCESSKEY
+                | VK_PACKET => {}
+                VK_BACK | VK_DELETE if bare => show_hotkey(field, Hotkey::unpack(0)),
+                _ => show_hotkey(
+                    field,
+                    Hotkey {
+                        vk: key as u8,
+                        shift,
+                        ctrl,
+                        alt,
+                    },
+                ),
+            }
+            return 0;
+        }
+        // Windows only reports the release of Print Screen.
+        WM_KEYUP | WM_SYSKEYUP if key == VK_SNAPSHOT => {
+            show_hotkey(
+                field,
+                Hotkey {
+                    vk: key as u8,
+                    shift,
+                    ctrl,
+                    alt,
+                },
+            );
+            return 0;
+        }
+        WM_CHAR | WM_SYSCHAR | WM_PASTE | WM_CUT | WM_CLEAR | WM_CONTEXTMENU => return 0,
+        _ => {}
+    }
+    let edit: WNDPROC = std::mem::transmute(EDIT_PROC.load(Ordering::Relaxed));
+    CallWindowProcW(edit, field, msg, wp, lp)
 }
 
 unsafe fn kind(h: HWND) -> Kind {
@@ -85,16 +141,16 @@ unsafe fn kind(h: HWND) -> Kind {
     }
 }
 
-/// Reporte les champs d'image et de nom dans `c`.
+/// Copies the image and name fields into `c`.
 unsafe fn read(h: HWND, c: &mut Config) {
     let q = text(h, QUALITY).parse::<u32>().unwrap_or(80).clamp(1, 100) as u8;
     match c.format {
-        Kind::Jpg => c.qualite_jpg = q,
-        Kind::Webp => c.qualite_webp = q,
+        Kind::Jpg => c.jpg_quality = q,
+        Kind::Webp => c.webp_quality = q,
         Kind::Png => {}
     }
-    c.png_8_bits = SendDlgItemMessageW(h, COLORS, CB_GETCURSEL, 0, 0) == 0;
-    c.nom = text(h, NAME).trim().to_string();
+    c.png_8_bit = SendDlgItemMessageW(h, COLORS, CB_GETCURSEL, 0, 0) == 0;
+    c.name_pattern = text(h, NAME).trim().to_string();
 }
 
 unsafe fn show_format(h: HWND, c: &Config) {
@@ -109,29 +165,37 @@ unsafe fn show_format(h: HWND, c: &Config) {
         ShowWindow(GetDlgItem(h, id), if on { SW_SHOW } else { SW_HIDE });
     }
     let q = if c.format == Kind::Webp {
-        c.qualite_webp
+        c.webp_quality
     } else {
-        c.qualite_jpg
+        c.jpg_quality
     };
     SendDlgItemMessageW(h, SPIN, UDM_SETPOS32, 0, q as isize);
-    set_text(h, NOTE, match c.format {
-        Kind::Jpg => "Idéal pour les photos, cartes et écrans chargés. PowerPoint garde l'image telle quelle.",
-        Kind::Png => "Idéal pour le texte et les logiciels, souvent plus léger que le JPG dans ce cas. PowerPoint garde l'image telle quelle.",
-        Kind::Webp => "À éviter pour PowerPoint, qui le convertit en PNG plus lourd. Utile pour le web et l'enregistrement.",
-    });
+    set_text(
+        h,
+        NOTE,
+        match c.format {
+            Kind::Jpg => "Best for photos, maps, and busy screens. PowerPoint keeps the image as is.",
+            Kind::Png => {
+                "Best for text and software, where it is often smaller than JPG. PowerPoint keeps the image as is."
+            }
+            Kind::Webp => {
+                "Avoid for PowerPoint, which converts it to a larger PNG. Useful for the web and for saving files."
+            }
+        },
+    );
 }
 
 unsafe fn preview(h: HWND, c: &Config) {
-    let s = if naming::is_valid(&c.nom) {
-        naming::expand(&c.nom, &naming::now(), c.output().extension())
+    let s = if naming::is_valid(&c.name_pattern) {
+        naming::expand(&c.name_pattern, &naming::now(), c.output().extension())
     } else {
-        "Nom vide ou caractère interdit : < > : \" / \\ | ? *".into()
+        "Empty name or character not allowed: < > : \" / \\ | ? *".into()
     };
     set_text(h, PREVIEW, &s);
 }
 
 unsafe fn browse(h: HWND) {
-    let title = wide("Dossier d'enregistrement des captures");
+    let title = wide("Folder for saved captures");
     let start = wide(&text(h, FOLDER));
     unsafe extern "system" fn init(h: HWND, msg: u32, _: LPARAM, data: LPARAM) -> i32 {
         if msg == BFFM_INITIALIZED {
@@ -159,42 +223,45 @@ unsafe fn browse(h: HWND) {
     }
 }
 
-/// Vérifie puis applique. En cas d'erreur, renvoie le champ à corriger.
+/// Checks, then applies. On error, returns the field to fix.
 unsafe fn accept(h: HWND, d: &mut Dialog) -> Result<(), (i32, String)> {
     let mut c = d.cfg.clone();
     read(h, &mut c);
-    c.touche_capture = hotkey(h, KEY_CAPTURE);
-    c.touche_recapture = hotkey(h, KEY_RECAPTURE);
-    for (id, k) in [(KEY_CAPTURE, c.touche_capture), (KEY_RECAPTURE, c.touche_recapture)] {
+    c.capture_hotkey = hotkey(h, KEY_CAPTURE);
+    c.recapture_hotkey = hotkey(h, KEY_RECAPTURE);
+    for (id, k) in [(KEY_CAPTURE, c.capture_hotkey), (KEY_RECAPTURE, c.recapture_hotkey)] {
         if !k.is_safe() {
             return Err((
                 id,
                 format!(
-                    "{} seul bloquerait la frappe normale. Ajoutez Ctrl ou Alt, ou prenez une touche F1 à F12.",
+                    "{} alone would block normal typing. Add Ctrl or Alt, or use a key from F1 to F12.",
                     k.label()
                 ),
             ));
         }
     }
-    if c.touche_capture.vk != 0 && c.touche_capture == c.touche_recapture {
-        return Err((KEY_RECAPTURE, "Les deux raccourcis sont identiques.".into()));
+    if c.capture_hotkey.vk != 0 && c.capture_hotkey == c.recapture_hotkey {
+        return Err((KEY_RECAPTURE, "Both hotkeys are the same.".into()));
     }
     let folder = std::path::PathBuf::from(text(h, FOLDER).trim());
     let is_default = folder.as_os_str().is_empty() || folder == downloads();
     if !is_default && !(folder.is_absolute() && folder.is_dir()) {
-        return Err((FOLDER, "Ce dossier n'existe pas.".into()));
+        return Err((FOLDER, "This folder does not exist.".into()));
     }
-    c.dossier = if is_default {
+    c.folder = if is_default {
         String::new()
     } else {
         folder.display().to_string()
     };
-    if !naming::is_valid(&c.nom) {
-        return Err((NAME, "Le nom est vide ou contient un caractère interdit.".into()));
+    if !naming::is_valid(&c.name_pattern) {
+        return Err((
+            NAME,
+            "The name is empty or contains a character that is not allowed.".into(),
+        ));
     }
     let keys = [
-        (KEY_CAPTURE, 1, c.touche_capture),
-        (KEY_RECAPTURE, 2, c.touche_recapture),
+        (KEY_CAPTURE, 1, c.capture_hotkey),
+        (KEY_RECAPTURE, 2, c.recapture_hotkey),
     ];
     for (field, id, k) in keys {
         if let Err(e) = register_hotkey(d.main, id, k) {
@@ -228,22 +295,22 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> isi
             let i = LoadImageW(inst, 1 as _, IMAGE_ICON, s, s, LR_SHARED);
             SendMessageW(h, WM_SETICON, size as usize, i as isize);
         }
-        set_hotkey(h, KEY_CAPTURE, c.touche_capture);
-        set_hotkey(h, KEY_RECAPTURE, c.touche_recapture);
+        init_hotkey(h, KEY_CAPTURE, c.capture_hotkey);
+        init_hotkey(h, KEY_RECAPTURE, c.recapture_hotkey);
         for (id, items) in [
             (FORMAT, &["JPG", "PNG", "WebP"][..]),
-            (COLORS, &["256 (8 bits)", "Toutes (24 bits)"][..]),
+            (COLORS, &["256 (8-bit)", "All (24-bit)"][..]),
         ] {
             for s in items {
                 SendDlgItemMessageW(h, id, CB_ADDSTRING, 0, wide(s).as_ptr() as isize);
             }
         }
         SendDlgItemMessageW(h, FORMAT, CB_SETCURSEL, c.format as usize, 0);
-        SendDlgItemMessageW(h, COLORS, CB_SETCURSEL, !c.png_8_bits as usize, 0);
+        SendDlgItemMessageW(h, COLORS, CB_SETCURSEL, !c.png_8_bit as usize, 0);
         SendDlgItemMessageW(h, SPIN, UDM_SETRANGE32, 1, 100);
         SendDlgItemMessageW(h, QUALITY, EM_LIMITTEXT, 3, 0);
         set_text(h, FOLDER, &c.folder().display().to_string());
-        set_text(h, NAME, &c.nom);
+        set_text(h, NAME, &c.name_pattern);
         CheckDlgButton(
             h,
             STARTUP,
@@ -257,7 +324,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> isi
         preview(h, &c);
         (*d).ready = true;
         SetForegroundWindow(h);
-        // Pas de focus initial sur un raccourci : la moindre touche le changerait.
+        // No initial focus on a hotkey field: any key press would change it.
         SetFocus(GetDlgItem(h, IDOK));
         return 0;
     }
@@ -280,7 +347,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> isi
         }
         (BROWSE, _) => browse(h),
         (FORMAT, CBN_SELCHANGE) => {
-            // Conserve la qualité saisie pour l'ancien format avant d'en changer.
+            // Keep the quality entered for the old format before switching.
             let mut c = (*d).cfg.clone();
             read(h, &mut c);
             c.format = kind(h);
@@ -290,7 +357,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> isi
         }
         (NAME, EN_CHANGE) => {
             let mut c = (*d).cfg.clone();
-            c.nom = text(h, NAME).trim().to_string();
+            c.name_pattern = text(h, NAME).trim().to_string();
             preview(h, &c);
         }
         _ => return 0,

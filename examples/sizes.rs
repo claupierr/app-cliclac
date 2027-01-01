@@ -1,4 +1,4 @@
-//! Compare le poids des formats. usage : poids <fichier BGRX brut> <l> <h>
+//! Compares format sizes. usage: sizes <raw BGRX file> <width> <height>
 use cliclac::{capture::Image, encode::*};
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -8,8 +8,8 @@ fn main() {
         bgrx: std::fs::read(&a[1]).unwrap(),
     };
     for (n, f) in [
-        ("PNG 24 bits", Format::Png { eight_bits: false }),
-        ("PNG 8 bits", Format::Png { eight_bits: true }),
+        ("PNG 24-bit", Format::Png { eight_bits: false }),
+        ("PNG 8-bit", Format::Png { eight_bits: true }),
         ("JPG 80", Format::Jpg { quality: 80 }),
         ("WebP 80", Format::Webp { quality: 80 }),
     ] {

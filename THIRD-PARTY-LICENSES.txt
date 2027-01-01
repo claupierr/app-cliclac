@@ -1,7 +1,7 @@
-Composants tiers inclus dans cliclac.exe
+Third-party components included in cliclac.exe
 
 This software is based in part on the work of the Independent JPEG Group.
-Quand plusieurs licences sont au choix, la licence MIT est retenue.
+Where several licenses are offered, the MIT license is used.
 
 ==============================================================================
 adler2 v2.0.1 - 0BSD OR MIT OR Apache-2.0 - https://github.com/oyvindln/adler2
@@ -264,7 +264,7 @@ DEALINGS IN THE SOFTWARE.
 libwebp-sys v0.9.6 - MIT - https://github.com/NoXF/libwebp-sys
 ==============================================================================
 
-(Aucun texte de licence fourni dans le paquet ; licence déclarée : MIT.)
+(The package includes no license text; declared license: MIT.)
 
 ==============================================================================
 miniz_oxide v0.8.9 - MIT OR Zlib OR Apache-2.0 - https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
@@ -576,7 +576,7 @@ for these implementations of WebM shall terminate as of the date such
 litigation is filed.
 
 ==============================================================================
-Bibliothèque standard Rust - MIT OR Apache-2.0 - https://github.com/rust-lang/rust
+Rust standard library - MIT OR Apache-2.0 - https://github.com/rust-lang/rust
 ==============================================================================
 
 MIT License
@@ -590,7 +590,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-GCC runtime (libgcc) - GPL-3.0 avec GCC Runtime Library Exception
+GCC runtime (libgcc) - GPL-3.0 with GCC Runtime Library Exception
 ==============================================================================
 
 GCC RUNTIME LIBRARY EXCEPTION
@@ -667,13 +667,13 @@ presumption that third-party software is unaffected by the copyleft
 requirements of the license of GCC.
 
 ==============================================================================
-mingw-w64 runtime - ZPL-2.1 et domaine public - https://www.mingw-w64.org
+mingw-w64 runtime - ZPL-2.1 and public domain - https://www.mingw-w64.org
 ==============================================================================
 
-Voir https://sourceforge.net/p/mingw-w64/mingw-w64/ci/master/tree/COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt
+See https://sourceforge.net/p/mingw-w64/mingw-w64/ci/master/tree/COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt
 
 ==============================================================================
-Icône photo_camera, Material Icons (Google) - Apache-2.0
+photo_camera icon, Material Icons (Google) - Apache-2.0
 ==============================================================================
 
 https://github.com/google/material-design-icons - https://www.apache.org/licenses/LICENSE-2.0

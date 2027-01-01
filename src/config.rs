@@ -1,4 +1,4 @@
-//! Réglages, conservés dans `cliclac.toml` à côté de l'exécutable.
+//! Settings, stored in `cliclac.toml` next to the executable.
 use crate::{capture::Region, encode::Format, naming, wide};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -8,7 +8,43 @@ use std::{
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::UI::{Input::KeyboardAndMouse::*, Shell::*};
 
-/// Raccourci ; `vk == 0` signifie « aucun ».
+const NAMED_KEYS: &[(u16, &str)] = &[
+    (VK_BACK, "Backspace"),
+    (VK_TAB, "Tab"),
+    (VK_RETURN, "Enter"),
+    (VK_PAUSE, "Pause"),
+    (VK_ESCAPE, "Esc"),
+    (VK_SPACE, "Space"),
+    (VK_PRIOR, "PageUp"),
+    (VK_NEXT, "PageDown"),
+    (VK_END, "End"),
+    (VK_HOME, "Home"),
+    (VK_LEFT, "Left"),
+    (VK_UP, "Up"),
+    (VK_RIGHT, "Right"),
+    (VK_DOWN, "Down"),
+    (VK_SNAPSHOT, "PrintScreen"),
+    (VK_INSERT, "Insert"),
+    (VK_DELETE, "Delete"),
+    (VK_SCROLL, "ScrollLock"),
+    (VK_NUMPAD0, "Num0"),
+    (VK_NUMPAD1, "Num1"),
+    (VK_NUMPAD2, "Num2"),
+    (VK_NUMPAD3, "Num3"),
+    (VK_NUMPAD4, "Num4"),
+    (VK_NUMPAD5, "Num5"),
+    (VK_NUMPAD6, "Num6"),
+    (VK_NUMPAD7, "Num7"),
+    (VK_NUMPAD8, "Num8"),
+    (VK_NUMPAD9, "Num9"),
+    (VK_MULTIPLY, "NumMultiply"),
+    (VK_ADD, "NumPlus"),
+    (VK_SUBTRACT, "NumMinus"),
+    (VK_DECIMAL, "NumDecimal"),
+    (VK_DIVIDE, "NumDivide"),
+];
+
+/// Hotkey; `vk == 0` means "none".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hotkey {
     pub vk: u8,
@@ -27,7 +63,7 @@ impl Hotkey {
         }
     }
 
-    /// Une lettre seule, prise partout dans Windows, empêcherait d'écrire.
+    /// A bare letter, taken over across Windows, would make typing impossible.
     pub fn is_safe(self) -> bool {
         let special = (VK_F1..=VK_F24).contains(&(self.vk as u16))
             || [VK_PAUSE, VK_SCROLL, VK_SNAPSHOT].contains(&(self.vk as u16));
@@ -43,13 +79,13 @@ impl Hotkey {
         match self.vk as u16 {
             k @ VK_F1..=VK_F24 => Some(format!("F{}", k - VK_F1 + 1)),
             k @ (0x30..=0x39 | 0x41..=0x5A) => Some((k as u8 as char).to_string()),
-            _ => None,
+            k => NAMED_KEYS.iter().find(|n| n.0 == k).map(|n| n.1.to_string()),
         }
     }
 
-    fn join(self, shift: &str, key: String) -> String {
+    fn join(self, key: String) -> String {
         let mut s = String::new();
-        for (on, name) in [(self.ctrl, "Ctrl"), (self.alt, "Alt"), (self.shift, shift)] {
+        for (on, name) in [(self.ctrl, "Ctrl"), (self.alt, "Alt"), (self.shift, "Shift")] {
             if on {
                 s += name;
                 s.push('+');
@@ -58,19 +94,32 @@ impl Hotkey {
         s + &key
     }
 
-    /// Nom affiché à l'utilisateur, dans la langue de son clavier.
+    /// Name shown to the user, always in English (Windows would translate it).
     pub fn label(self) -> String {
         if self.vk == 0 {
             return String::new();
         }
-        let key = self.key_name().unwrap_or_else(|| unsafe {
-            let sc = MapVirtualKeyW(self.vk as u32, MAPVK_VK_TO_VSC);
-            let ext = matches!(self.vk as u16, VK_PRIOR..=VK_DOWN | VK_INSERT | VK_DELETE);
-            let mut b = [0u16; 64];
-            let n = GetKeyNameTextW(((sc << 16) | ((ext as u32) << 24)) as i32, b.as_mut_ptr(), 64);
-            String::from_utf16_lossy(&b[..n.max(0) as usize])
+        let key = self.key_name().unwrap_or_else(|| {
+            // Punctuation keys depend on the keyboard layout.
+            let c = unsafe { MapVirtualKeyW(self.vk as u32, MAPVK_VK_TO_CHAR) } & 0xFFFF;
+            let c = char::from_u32(c).filter(|c| !c.is_control() && !c.is_whitespace());
+            c.map_or_else(|| format!("0x{:02X}", self.vk), |c| c.to_string())
         });
-        self.join("Maj", key)
+        self.join(key)
+    }
+
+    /// Single-integer form, used to store the value in a window.
+    pub fn pack(self) -> isize {
+        self.vk as isize | (self.shift as isize) << 8 | (self.ctrl as isize) << 9 | (self.alt as isize) << 10
+    }
+
+    pub fn unpack(v: isize) -> Self {
+        Hotkey {
+            vk: v as u8,
+            shift: v & 0x100 != 0,
+            ctrl: v & 0x200 != 0,
+            alt: v & 0x400 != 0,
+        }
     }
 
     fn parse(s: &str) -> Option<Self> {
@@ -82,7 +131,7 @@ impl Hotkey {
             match p.as_str() {
                 "CTRL" => h.ctrl = true,
                 "ALT" => h.alt = true,
-                "SHIFT" | "MAJ" => h.shift = true,
+                "SHIFT" => h.shift = true,
                 _ if h.vk != 0 => return None,
                 _ => h.vk = key_code(&p)?,
             }
@@ -98,6 +147,9 @@ fn key_code(p: &str) -> Option<u8> {
     if let (1, Some(c)) = (p.len(), p.bytes().next()) {
         return c.is_ascii_alphanumeric().then_some(c);
     }
+    if let Some(k) = NAMED_KEYS.iter().find(|k| k.1.eq_ignore_ascii_case(p)) {
+        return Some(k.0 as u8);
+    }
     let n: u16 = p.strip_prefix('F')?.parse().ok()?;
     (1..=24).contains(&n).then(|| (VK_F1 + n - 1) as u8)
 }
@@ -107,14 +159,14 @@ impl Serialize for Hotkey {
         if self.vk == 0 {
             return s.serialize_str("");
         }
-        s.serialize_str(&self.join("Shift", self.key_name().unwrap_or(format!("0x{:02X}", self.vk))))
+        s.serialize_str(&self.join(self.key_name().unwrap_or(format!("0x{:02X}", self.vk))))
     }
 }
 
 impl<'de> Deserialize<'de> for Hotkey {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = String::deserialize(d)?;
-        Hotkey::parse(&s).ok_or_else(|| serde::de::Error::custom(format!("raccourci inconnu : {s}")))
+        Hotkey::parse(&s).ok_or_else(|| serde::de::Error::custom(format!("unknown hotkey: {s}")))
     }
 }
 
@@ -129,42 +181,42 @@ pub enum Kind {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    pub touche_capture: Hotkey,
-    pub touche_recapture: Hotkey,
+    pub capture_hotkey: Hotkey,
+    pub recapture_hotkey: Hotkey,
     pub format: Kind,
-    pub qualite_jpg: u8,
-    pub qualite_webp: u8,
-    pub png_8_bits: bool,
-    /// Vide : dossier Téléchargements de l'utilisateur.
-    pub dossier: String,
-    pub nom: String,
-    // Une table doit rester en dernier dans un fichier TOML.
-    pub derniere_zone: Option<Region>,
+    pub jpg_quality: u8,
+    pub webp_quality: u8,
+    pub png_8_bit: bool,
+    /// Empty: the user's Downloads folder.
+    pub folder: String,
+    pub name_pattern: String,
+    // A table must come last in a TOML file.
+    pub last_region: Option<Region>,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Config {
-            touche_capture: Hotkey::new(VK_F8, false),
-            touche_recapture: Hotkey::new(VK_F8, true),
+            capture_hotkey: Hotkey::new(VK_F8, false),
+            recapture_hotkey: Hotkey::new(VK_F8, true),
             format: Kind::Jpg,
-            qualite_jpg: 80,
-            qualite_webp: 80,
-            png_8_bits: true,
-            dossier: String::new(),
-            nom: naming::DEFAULT.into(),
-            derniere_zone: None,
+            jpg_quality: 80,
+            webp_quality: 80,
+            png_8_bit: true,
+            folder: String::new(),
+            name_pattern: naming::DEFAULT.into(),
+            last_region: None,
         }
     }
 }
 
-/// Résultat de la lecture des réglages.
+/// Result of reading the settings.
 #[derive(Debug, PartialEq)]
 pub struct Loaded {
     pub cfg: Config,
-    /// Message à afficher.
+    /// Message to show.
     pub warning: Option<String>,
-    /// Faux si réécrire le fichier détruirait des réglages non récupérés.
+    /// False if rewriting the file would destroy settings that were not recovered.
     pub writable: bool,
 }
 
@@ -172,22 +224,22 @@ impl Config {
     pub fn output(&self) -> Format {
         match self.format {
             Kind::Jpg => Format::Jpg {
-                quality: self.qualite_jpg,
+                quality: self.jpg_quality,
             },
             Kind::Png => Format::Png {
-                eight_bits: self.png_8_bits,
+                eight_bits: self.png_8_bit,
             },
             Kind::Webp => Format::Webp {
-                quality: self.qualite_webp,
+                quality: self.webp_quality,
             },
         }
     }
 
     pub fn folder(&self) -> PathBuf {
-        if self.dossier.trim().is_empty() {
+        if self.folder.trim().is_empty() {
             downloads()
         } else {
-            self.dossier.trim().into()
+            self.folder.trim().into()
         }
     }
 
@@ -203,14 +255,14 @@ impl Config {
                         writable: true,
                     };
                 }
-                // Antivirus ou synchronisation : verrou en général très bref.
+                // Antivirus or sync client: the lock is usually very short.
                 Err(_) if tries < 5 => {
                     tries += 1;
                     std::thread::sleep(std::time::Duration::from_millis(100));
                 }
                 Err(e) => {
                     let warning = Some(format!(
-                        "cliclac.toml est illisible, réglages par défaut utilisés sans modifier le fichier. {e}"
+                        "cliclac.toml could not be read. Using default settings and leaving the file untouched. {e}"
                     ));
                     return Loaded {
                         cfg: Config::default(),
@@ -221,7 +273,7 @@ impl Config {
             }
         };
         let parsed = String::from_utf8(bytes)
-            .map_err(|_| "Le fichier doit être en UTF-8.".to_string())
+            .map_err(|_| "The file must be UTF-8.".to_string())
             .and_then(|t| basic_toml::from_str(t.trim_start_matches('\u{feff}')).map_err(|e| e.to_string()));
         match parsed {
             Ok(cfg) => Loaded {
@@ -232,12 +284,12 @@ impl Config {
             Err(e) => {
                 let saved = std::fs::copy(path, path.with_extension("toml.bak")).is_ok();
                 let note = if saved {
-                    "copie dans cliclac.toml.bak"
+                    "copy saved as cliclac.toml.bak"
                 } else {
-                    "fichier laissé intact"
+                    "file left untouched"
                 };
                 let warning = Some(format!(
-                    "cliclac.toml est invalide, réglages par défaut utilisés ({note}). {e}"
+                    "cliclac.toml is not valid. Using default settings ({note}). {e}"
                 ));
                 Loaded {
                     cfg: Config::default(),
@@ -250,11 +302,11 @@ impl Config {
 
     pub fn store(&self, path: &Path) -> Result<(), String> {
         let text = basic_toml::to_string(self).map_err(|e| e.to_string())?;
-        // Écriture puis remplacement : une coupure ne laisse pas de fichier tronqué.
+        // Write, then replace: an interruption never leaves a truncated file.
         let tmp = path.with_extension("toml.tmp");
         std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
-            format!("Réglages non enregistrés, ils ne valent que jusqu'à la fermeture. Le dossier de Cliclac est-il protégé en écriture ? ({e})")
+            format!("Settings were not saved and will be lost when Cliclac closes. Is its folder write-protected? ({e})")
         })
     }
 }
@@ -281,12 +333,12 @@ pub fn downloads() -> PathBuf {
     }
 }
 
-/// Inscrit le raccourci ; échoue s'il appartient déjà à une autre application.
+/// Registers the hotkey; fails if another application already owns it.
 pub fn register_hotkey(hwnd: windows_sys::Win32::Foundation::HWND, id: i32, h: Hotkey) -> Result<(), String> {
     unsafe {
         UnregisterHotKey(hwnd, id);
         if h.vk != 0 && RegisterHotKey(hwnd, id, h.modifiers(), h.vk as u32) == 0 {
-            return Err(format!("{} est déjà utilisé par une autre application.", h.label()));
+            return Err(format!("{} is already used by another application.", h.label()));
         }
         Ok(())
     }
@@ -309,7 +361,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn aller_retour() {
+    fn round_trip() {
         let d = std::env::temp_dir().join(format!("cliclac_cfg_{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let p = d.join("cliclac.toml");
@@ -322,20 +374,20 @@ mod tests {
             }
         );
         let c = Config {
-            touche_capture: Hotkey {
+            capture_hotkey: Hotkey {
                 vk: b'K',
                 ctrl: true,
                 alt: true,
                 shift: false,
             },
-            touche_recapture: Hotkey {
+            recapture_hotkey: Hotkey {
                 vk: VK_HOME as u8,
                 ctrl: true,
                 alt: false,
                 shift: true,
             },
-            dossier: "C:\\L'équipe \"A\"".into(),
-            derniere_zone: Some(Region {
+            folder: "C:\\José's \"A\"".into(),
+            last_region: Some(Region {
                 x: -5,
                 y: 2,
                 w: 3,
@@ -353,27 +405,36 @@ mod tests {
                 writable: true
             }
         );
-        std::fs::write(&p, "format = 'jpg'\nqualite_jpg = 999").unwrap();
+        std::fs::write(&p, "format = 'jpg'\njpg_quality = 999").unwrap();
         let l = Config::load(&p);
         assert!(l.cfg == Config::default() && l.warning.is_some() && l.writable && d.join("cliclac.toml.bak").exists());
-        // Enregistré en ANSI : signalé, jamais lu avec des accents abîmés.
-        std::fs::write(&p, b"dossier = 'C:\\\xE9t\xE9'").unwrap();
+        // Saved as ANSI: reported, never read with damaged characters.
+        std::fs::write(&p, b"folder = 'C:\\\xE9t\xE9'").unwrap();
         assert!(Config::load(&p).warning.is_some());
-        // Fichier verrouillé par un autre programme : ne pas l'écraser ensuite.
+        // Locked by another program: it must not be overwritten afterwards.
         use std::os::windows::fs::OpenOptionsExt;
         let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&p).unwrap();
         assert!(!Config::load(&p).writable);
         drop(lock);
-        std::fs::write(&p, "qualite_jpg = 60").unwrap();
-        assert_eq!(Config::load(&p).cfg.qualite_jpg, 60);
+        std::fs::write(&p, "jpg_quality = 60").unwrap();
+        assert_eq!(Config::load(&p).cfg.jpg_quality, 60);
         std::fs::remove_dir_all(&d).unwrap();
         assert!(Config::default().store(&p).is_err());
     }
 
     #[test]
-    fn raccourcis() {
+    fn hotkeys() {
         assert_eq!(Hotkey::parse("Shift+F8"), Some(Hotkey::new(VK_F8, true)));
         assert_eq!(Hotkey::parse("F25"), None);
+        let h = Hotkey {
+            vk: VK_SNAPSHOT as u8,
+            ctrl: true,
+            alt: false,
+            shift: true,
+        };
+        assert_eq!(h.label(), "Ctrl+Shift+PrintScreen");
+        assert_eq!(Hotkey::parse(&h.label()), Some(h));
+        assert_eq!(Hotkey::unpack(h.pack()), h);
         assert_eq!(Hotkey::parse("Ctrl"), None);
         assert!(!Hotkey::new(b'A' as u16, true).is_safe() && Hotkey::new(VK_F8, false).is_safe());
     }

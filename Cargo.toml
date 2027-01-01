@@ -6,7 +6,7 @@ license = "MIT"
 repository = "https://github.com/claupierr/app-cliclac"
 readme = "README.md"
 publish = false
-description = "Capture de zone légère vers un presse-papiers compressé"
+description = "Lightweight region screenshot tool that puts compressed images on the clipboard"
 
 [dependencies]
 color_quant = "1.1"
@@ -31,7 +31,7 @@ features = [
 jpeg-decoder = "0.3"
 
 [lints.clippy]
-# HWND est un identifiant opaque, jamais déréférencé par ce code.
+# HWND is an opaque handle that this code never dereferences.
 not_unsafe_ptr_arg_deref = "allow"
 chunks_exact_to_as_chunks = "allow"
 

@@ -1,11 +1,11 @@
-//! Encode puis relit chaque format.
+//! Encodes each format, then reads it back.
 use cliclac::{capture::*, encode::*};
 
 fn sample(w: u32, h: u32) -> Image {
     let mut bgrx = Vec::new();
     for y in 0..h {
         for x in 0..w {
-            // Fond blanc à gauche, dégradé riche à droite.
+            // White background on the left, rich gradient on the right.
             bgrx.extend(if x < w / 2 {
                 [255, 255, 255, 0]
             } else {
@@ -23,10 +23,7 @@ fn sample(w: u32, h: u32) -> Image {
 fn close(a: &[u8], img: &Image, tol: i32) {
     for (i, (p, q)) in a.chunks_exact(3).zip(img.bgrx.chunks_exact(4)).enumerate() {
         for c in 0..3 {
-            assert!(
-                (p[c] as i32 - q[2 - c] as i32).abs() <= tol,
-                "pixel {i} : {p:?} / {q:?}"
-            );
+            assert!((p[c] as i32 - q[2 - c] as i32).abs() <= tol, "pixel {i}: {p:?} / {q:?}");
         }
     }
 }
@@ -48,19 +45,19 @@ fn jpg() {
         let px = r.decode().unwrap();
         let i = r.info().unwrap();
         assert_eq!((i.width, i.height), (61, 37));
-        assert!(px[0] > 250 && px[1] > 250 && px[2] > 250, "le blanc reste blanc");
+        assert!(px[0] > 250 && px[1] > 250 && px[2] > 250, "white stays white");
     }
 }
 
 #[test]
-fn png_24_sans_perte() {
+fn png_24_lossless() {
     let img = sample(61, 37);
     let (_, px, _) = read_png(&encode(&img, Format::Png { eight_bits: false }).unwrap());
     close(&px, &img, 0);
 }
 
 #[test]
-fn png_8_bits() {
+fn png_8_bit() {
     let img = sample(200, 120);
     let (i, px, pal) = read_png(&encode(&img, Format::Png { eight_bits: true }).unwrap());
     assert_eq!(i.color_type, png::ColorType::Indexed);
@@ -84,7 +81,7 @@ fn webp() {
 }
 
 #[test]
-fn trace_dans_tous_les_sens() {
+fn drag_in_any_direction() {
     let want = Region {
         x: -10,
         y: 5,
@@ -102,8 +99,8 @@ fn trace_dans_tous_les_sens() {
 }
 
 #[test]
-fn zone_et_ecrans() {
-    // Écran secondaire à gauche : coordonnées négatives.
+fn region_and_monitors() {
+    // Secondary monitor on the left: negative coordinates.
     let v = Region {
         x: -1920,
         y: -200,

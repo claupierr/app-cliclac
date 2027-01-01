@@ -16,24 +16,28 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - name: Outils
+      - uses: actions/checkout@v5
+      - name: Tools
         run: |
           rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --component rustfmt,clippy
           rustup default stable-x86_64-pc-windows-gnu
           winget install -e --id BrechtSanders.WinLibs.POSIX.MSVCRT --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity
-      - name: Contrôles
+      - name: Format and lint
         run: |
           source env.sh
+          echo "::notice::gcc: $(command -v gcc)"
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
-      - name: Compilation
+      - name: Test
+        run: |
+          source env.sh
+          cargo test --locked 2>&1 | tee test.log || { echo "::error::$(tail -c 1500 test.log | tr '\n' ' ')"; exit 1; }
+      - name: Build
         run: |
           source env.sh
           cargo build --release --locked
           mkdir -p dist
-          cp target/release/cliclac.exe README.md README.en.md LICENSE THIRD-PARTY-LICENSES.txt dist/
+          cp target/release/cliclac.exe README.md LICENSE THIRD-PARTY-LICENSES.txt dist/
       - uses: actions/upload-artifact@v4
         with:
           name: cliclac
@@ -51,7 +55,7 @@ jobs:
         with:
           name: cliclac
           path: cliclac
-      - name: Brouillon de version
+      - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
